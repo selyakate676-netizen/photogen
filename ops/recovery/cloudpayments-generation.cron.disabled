@@ -1,0 +1,3 @@
+# Install as /etc/cron.d/photogen-generation only after queue reconciliation.
+# Both installation AND the enable marker are required. Never install on bootstrap.
+* * * * * photogen /usr/bin/bash /srv/photogen/shared/bin/cloudpayments-generation-cron.sh

@@ -7,6 +7,14 @@
 
 ## 1. Система и доступ
 
+Цель: Beget, x86-64, 2 vCPU / 2 ГБ RAM / 30 ГБ NVMe, Ubuntu 24.04 LTS,
+swap 2 ГБ. Bootstrap сохраняет существующие правила UFW, разрешает порты SSH
+из sshd и текущей сессии, закрывает 80/443 и 3001/3002. Не закрывать текущую
+SSH-сессию: проверить второй вход и иметь доступ к консоли Beget. Не применять
+при SSH на 80/443/3001/3002. Повторный bootstrap снова закрывает веб-доступ.
+Неизвестный swap требует ручной проверки; существующий файл не перезаписывается.
+Bootstrap требует сети; он не выполнялся при подготовке комплекта.
+
 Передать эту папку на новый VPS и выполнить от root:
 
 ```bash
@@ -17,7 +25,7 @@ bash bootstrap.sh
 `/home/photogen/.ssh/authorized_keys` (владелец photogen, режим 0600).
 Отдельно настроить read-only deploy key для чтения GitHub-репозитория от
 photogen и проверенный `known_hosts`; не отключать проверку host key.
-На firewall VPS/провайдера разрешить SSH, 80 и 443; запретить внешние 3001/3002
+До открытия сайта разрешить только SSH; запретить внешние 80/443 и 3001/3002
 (существующий start-production.sh не ограничивает интерфейс прослушивания).
 Пользователю photogen sudo не требуется.
 
@@ -59,39 +67,62 @@ npm ci --no-audit --no-fund
 node --env-file=.env.local scripts/verify-production-env.mjs
 npm run build
 test -f .next/BUILD_ID
-# Предварительно убедиться, что 3002 свободен.
-if ss -ltnH 'sport = :3002' | grep -q .; then exit 1; fi
-PORT=3002 bash scripts/start-production.sh > /srv/photogen/candidate.log 2>&1 &
-candidate_pid=$!
-trap 'kill "$candidate_pid" 2>/dev/null || true' EXIT
-ready=0
-for attempt in $(seq 1 30); do
-  kill -0 "$candidate_pid"
-  if curl --fail --silent http://127.0.0.1:3002/ >/dev/null; then ready=1; break; fi
-  sleep 1
-done
-test "$ready" -eq 1
-kill "$candidate_pid"
-wait "$candidate_pid" 2>/dev/null || true
-trap - EXIT
+bash /PATH/TO/recovery/first-start.sh
+```
+
+При ошибке первого запуска не включать внешний трафик: изучить вывод процесса.
+Предыдущего релиза для отката ещё нет.
+
+## 3. HTTPS и следующие деплои
+
+Первый запуск выполнять только через first-start.sh: loopback:3002, без PM2,
+cron и публичного Nginx. Не переносить старые crontab, dump.pm2 и службы.
+В production SHA c3bafad58c4e383928d6534374ec5eb47b2b6d0e не найден
+автоматический запуск платёжного worker или генерации при старте Next.js.
+Это статическая проверка, не гарантия отсутствия сетевых запросов при обработке
+страниц: главная использует Supabase, браузер может загружать аналитику.
+Для проверки самого процесса достаточно ss; не вызывать страницы/API, если
+недопустимы даже запросы чтения Supabase. Не запускать hybrid-smoke-test.
+Изоляция обеспечивается loopback и firewall, а не вымышленным env-флагом.
+
+Перед открытием сайта: проверить незавершённые оплаты/генерации в Supabase
+отдельным согласованным read-only этапом. Сначала новые SSH/deploy и S3 ключи,
+затем согласованная замена Supabase server key/пароля БД, Replicate token и
+webhook secret, CloudPayments secret, cron и Pinterest HMAC. Составить список
+потребителей, обновить их, проверить и отозвать старые ключи; при отсутствии
+параллельных ключей сохранять интеграцию выключенной на время замены.
+Не выводить env. SUPABASE_DB_PASSWORD, WEBHOOK_SECRET и
+DELETION_RECONCILE_SECRET не используются проверенным production-кодом.
+
+После отдельного разрешения публичного запуска остановить first-start,
+создать current и запустить PM2 по существующему workflow/инструкции запуска.
+От photogen, после остановки first-start (Ctrl-C), в той же сессии с release:
+
+```bash
 test ! -e /srv/photogen/current
 test ! -L /srv/photogen/current
-ln -s "$release" /srv/photogen/.current.next
-mv -Tf /srv/photogen/.current.next /srv/photogen/current
+ln -s "$release" /srv/photogen/current
 /usr/bin/pm2 start /srv/photogen/current/scripts/start-production.sh --name photogen --interpreter /usr/bin/bash
-ready=0
-for attempt in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:3001/ >/dev/null; then ready=1; break; fi
-  sleep 1
-done
-test "$ready" -eq 1
 /usr/bin/pm2 save
 ```
 
-При ошибке первого запуска не включать внешний трафик: изучить candidate.log
-или `pm2 logs photogen --lines 50`. Предыдущего релиза для отката ещё нет.
+До включения Nginx временно добавить в HTTPS server конфигурации nginx.conf:
+`location ^~ /api/ { return 503; }`. Это блокирует все API, включая платежи,
+генерацию и webhook. Не открывать приложение полностью, пока интеграции
+не сверены. Далее разрешать API только после согласования; cron — последним.
+При открытии 80/443 удалить только добавленные bootstrap deny-правила этих
+портов (по ufw status numbered), добавить allow 80/tcp и 443/tcp. Правила SSH
+и запрет 3001/3002 сохранить. Проверить также IPv6 и firewall Beget.
 
-## 3. HTTPS и следующие деплои
+Cron: установить cloudpayments-generation-cron.sh в shared/bin (0750),
+создать shared/run с владельцем photogen и режимом 0700. Не устанавливать
+cloudpayments-generation.cron.disabled в /etc/cron.d до сверки очереди.
+После согласования установить его как /etc/cron.d/photogen-generation
+(root:root, 0644), затем создать от photogen пустой
+shared/run/cloudpayments-generation.enabled. До появления marker скрипт inert.
+Использовать новый случайный cron-secret из 32+ символов A-Z/a-z/0-9/_/-.
+Отключение: удалить marker и cron-файл; уже выполняющийся запрос этим не отменяется.
+Расписание соответствует резервной копии: каждую минуту, flock, timeout 55 секунд.
 
 Только после отдельного решения о DNS, когда домен уже указывает на новый VPS
 и порт 80 доступен, выполнить от root. Для другого домена заменить имя также
@@ -121,7 +152,7 @@ systemctl enable --now nginx certbot.timer
 не делать такой push в рамках подготовки комплекта.
 Проверить отдельно настройки webhook/redirect в Supabase, Replicate,
 CloudPayments и расписание вызова internal/cloudpayments-generation:
-фактическое production-расписание в этом комплекте не восстанавливается.
+шаблон расписания подготовлен, но по умолчанию не установлен и не активирован.
 
 ## 4. Откат после последующих деплоев
 

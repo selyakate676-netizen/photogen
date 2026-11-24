@@ -8,7 +8,43 @@ source /etc/os-release
 }
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl gnupg git build-essential nginx certbot openssh-server sudo iproute2
+apt-get install -y ca-certificates curl gnupg git build-essential nginx certbot openssh-server sudo iproute2 ufw util-linux
+# Refuse to replace unknown swap configuration or files.
+if ! swapon --noheadings --show=NAME | grep -qx /swapfile; then
+  if [[ -e /swapfile ]] || swapon --noheadings --show=NAME | grep -q .; then
+    echo 'Inspect existing swap manually; refusing to replace it.' >&2; exit 1
+  fi
+  test "$(df -Pk / | awk 'NR==2 {print $4}')" -ge 4194304
+  dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+  chmod 0600 /swapfile
+  mkswap /swapfile >/dev/null
+  swapon /swapfile
+fi
+test "$(stat -c %s /swapfile)" -eq 2147483648
+grep -Eq '^/swapfile[[:space:]]+none[[:space:]]+swap[[:space:]]' /etc/fstab || \
+  printf '/swapfile none swap sw 0 0\n' >> /etc/fstab
+# Preserve existing rules. Permit every configured SSH port and this session's
+# destination port BEFORE enabling UFW. Keep the console and session open.
+sshd -t
+mapfile -t ssh_ports < <(sshd -T | awk '$1=="port" {print $2}')
+test "${#ssh_ports[@]}" -gt 0
+if [[ -n ${SSH_CONNECTION:-} ]]; then
+  read -r _ _ _ session_port <<< "$SSH_CONNECTION"
+  ssh_ports+=("$session_port")
+fi
+for ssh_port in "${ssh_ports[@]}"; do
+  [[ $ssh_port =~ ^[0-9]+$ ]]
+  case "$ssh_port" in 80|443|3001|3002) echo 'SSH port conflicts with recovery firewall' >&2; exit 1;; esac
+  ufw insert 1 allow "$ssh_port/tcp"
+done
+# Fail closed even if old broad allow rules exist (IPv4 and IPv6).
+ufw insert 1 deny 3001:3002/tcp
+ufw insert 1 deny 80/tcp
+ufw insert 1 deny 443/tcp
+ufw default deny incoming
+ufw default allow outgoing
+ufw --force enable
+systemctl disable --now nginx
 install -d -m 0755 /etc/apt/keyrings
 key_file=$(mktemp)
 trap 'rm -f "$key_file"' EXIT
