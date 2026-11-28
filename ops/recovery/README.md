@@ -3,6 +3,44 @@
 ## Актуальное состояние автономной подготовки — 28.11.2026
 
 Этот раздел имеет приоритет над историческими контрольными точками ниже.
+
+### Дополнение: закрытая выкладка RC 9e65bb8
+
+После отдельного согласования создан /srv/photogen/releases/rc-9e65bb8 из git archive
+точного коммита. Исходный c3bafad-релиз сохранён, current не переключался.
+Единственная новая production-сборка успешна (58 с, exit 0) с PrivateNetwork=yes,
+MemoryMax/MemorySwapMax 1500M, TasksMax 128, RuntimeMaxSec 1200 и контролем диска.
+Зависимости подключены read-only bind mount; копий node_modules и секретов нет.
+Пик RAM 1500 МиБ, swap около 294 МиБ; свободно 7,2 ГБ. В 35 клиентских файлах
+точных/URL-encoded значений проверенных серверных секретов не найдено. Это не
+полный анализ всех возможных преобразований секретов.
+
+Runtime RC запущен временно на 60 минут, с фильтрованным env через bind mount,
+без платных credentials после загрузки Next.js env (guard PASS), без PM2 persistence.
+Unit names: photogen-rc-9e65bb8-app и photogen-rc-9e65bb8-nginx.
+Остановка: sudo systemctl stop photogen-rc-9e65bb8-nginx photogen-rc-9e65bb8-app.
+Сокет /home/photogen-admin/photogen-functional.sock сохранён (0600).
+Nginx RC конфигурация в /home/photogen/recovery-rc-9e65bb8; не установлена в
+системные sites-enabled. Публичные listeners/firewall/DNS не изменены.
+
+На новом RC проверены: profile/personas/photo API и signed GET обоих тестовых
+аккаунтов; чужой photo API возвращает 404 в обе стороны; logout возвращает
+canonical HTTPS 303; callback при подменённом host возвращает canonical адрес;
+confirm GET с синтетическим hash не расходует токен, чужой Origin POST — 403.
+Edge-блокировки AI/payment/internal и Server Actions — 403 без upstream.
+Сессии, созданные регрессионным тестом, завершены через logout; браузеру может
+потребоваться новый вход. Данные тестовых персон/фото не изменялись.
+
+Ручной пакет: прежний SSH Unix-socket tunnel на localhost:443 и Windows hosts;
+войти каждым тестовым аккаунтом, проверить профиль/анкеты/фото/refresh и logout
+без Ctrl+F5. Email P0 требует отдельного разрешения применения confirm-signup.html
+в Supabase и одной новой регистрации на согласованный свободный alias; старые
+подтверждённые аккаунты не пересоздавать. После нового письма открыть landing,
+проверить, что email ещё не подтверждён до кнопки; нажать один раз, проверить
+подтверждение/вход. Без этого email P0 остаётся OPEN. SQL-тест отложен владельцем.
+
+Следующие исторические записи о неуспешной staging-сборке относятся к прежнему
+стенду с symlink; они не отменяют успешную RC-сборку с bind mount выше.
 Ветка recovery/vps-kit содержит callback 62aaef2 и новые локальные исправления;
 production/VPS-релиз не изменён. Push, деплой и открытие сайта не выполнялись.
 
