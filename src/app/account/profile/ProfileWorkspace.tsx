@@ -51,7 +51,8 @@ type Persona = {
 type PersonaPhoto = {
   id: string;
   personaId: string;
-  url: string;
+  url: string | null;
+  available?: boolean;
   sortOrder: number;
   createdAt: string;
 };
@@ -602,13 +603,13 @@ export default function ProfileWorkspace({
                         onDragEnd={() => { nativeDragRef.current = null; setDraggedPhotoId(null); }}
                       >
                         <div className={styles.compactPhotoImage} title="Фотография хранится приватно">
-                          <Image
+                          {photo.url ? <Image
                             src={photo.url}
                             alt={`${persona.name}, фотография ${photoIndex + 1}`}
                             fill
                             sizes="(max-width: 700px) 28vw, 120px"
                             unoptimized
-                          />
+                          /> : <span role="status">Файл недоступен. Создайте новую персону и загрузите фотографии заново. Существующие записи сохранены.</span>}
                           {photoIndex === 0 ? <span className={styles.primaryPhotoBadge}>Основное фото</span> : null}
                           <button
                             type="button"

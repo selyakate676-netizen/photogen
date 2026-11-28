@@ -1,8 +1,14 @@
 name: Deploy to VPS
 
 on:
-  push:
-    branches: ["main"]
+  # Recovery: never deploy implicitly when the prepared release is pushed.
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: 'Explicitly authorize production deployment after recovery gates pass'
+        required: true
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -12,6 +18,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production_deploy == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,7 +49,7 @@ jobs:
             readonly PM2_BIN=/usr/bin/pm2
             readonly PM2_HOME=/home/photogen/.pm2
             readonly CANDIDATE_PORT=3002
-            readonly MIN_FREE_KB=2097152
+            readonly MIN_FREE_KB=3145728
             export PM2_HOME
             candidate_pid=""
             cutover_started=0
@@ -101,7 +108,7 @@ jobs:
                 echo "Deploy failed after cutover; restoring previous release"
                 atomic_switch_current "$previous_release"
                 "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-                "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash
+                "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash --output /dev/null --error /dev/null
                 "$PM2_BIN" save
               fi
               if [ "$exit_code" -ne 0 ]; then
@@ -158,7 +165,7 @@ jobs:
               echo "Candidate port $CANDIDATE_PORT is already in use"
               exit 1
             fi
-            PORT="$CANDIDATE_PORT" /usr/bin/bash "$RELEASE_DIR/scripts/start-production.sh" >"$DEPLOY_ROOT/candidate.log" 2>&1 &
+            PORT="$CANDIDATE_PORT" /usr/bin/bash "$RELEASE_DIR/scripts/start-production.sh" >/dev/null 2>&1 &
             candidate_pid=$!
             candidate_ready=0
             for wait_attempt in $(seq 1 20); do
@@ -177,7 +184,7 @@ jobs:
             cutover_started=1
             atomic_switch_current "$RELEASE_DIR"
             "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-            "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash
+            "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash --output /dev/null --error /dev/null
             "$PM2_BIN" save
             production_ready=0
             for wait_attempt in $(seq 1 20); do

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  authenticatedDb,
+  authenticatedDb, ownsPersonaPhoto,
   deletePrivateObjects,
   isPersonaPhotoReferencedBySnapshot,
   jsonError,
@@ -16,6 +16,7 @@ export async function DELETE(_request: Request, { params }: PersonaPhotoRouteCon
   if (!UUID_RE.test(personaId) || !UUID_RE.test(photoId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { db, user } = await authenticatedDb();
   if (!user) return NextResponse.json({ error: "Auth required" }, { status: 401 });
+  if (!await ownsPersonaPhoto(db, personaId, photoId, user.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { data, error } = await db.rpc("delete_persona_photo", { p_persona_id: personaId, p_photo_id: photoId });
   if (error) return jsonError(error, "Could not delete photo");
   let storageRetained = false;

@@ -6,6 +6,7 @@ import { authenticatedDb } from '@/lib/personas/api';
 import { sanitizeAttributionSnapshot, type AttributionSnapshot } from '@/lib/marketingAttribution';
 import { REQUIRED_ORDER_CONSENTS } from '@/lib/legal/consents';
 import { requireCurrentConsents } from '@/lib/legal/server';
+import { requireAvailableReferences } from '@/lib/storage-availability';
 
 type CreatePhotoshootProps = {
   personaId: string;
@@ -33,6 +34,18 @@ export async function createPhotoshoot({ personaId, styleId, attribution }: Crea
     .single();
 
   if (!persona) return { error: 'Persona не найдена. Выберите её заново', status: 404 };
+
+  const { data: photos, error: photoError } = await db.from('persona_photos')
+    .select('storage_path').eq('persona_id', personaId);
+  if (photoError) return { error: 'Не удалось проверить фотографии. Попробуйте позже.', status: 503 };
+  try {
+    await requireAvailableReferences((photos ?? []).map((photo: { storage_path: string }) => photo.storage_path));
+  } catch (error) {
+    if (error instanceof Error && error.message === 'STORAGE_CHECK_UNAVAILABLE') {
+      return { error: 'Не удалось проверить хранилище. Попробуйте позже.', status: 503 };
+    }
+    return { error: 'Исходные фотографии недоступны. Создайте новую персону и загрузите фотографии заново.', status: 409 };
+  }
 
   const { data, error } = await db.rpc('create_photoshoot_with_persona', {
     p_persona_id: personaId,

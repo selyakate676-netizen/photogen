@@ -161,7 +161,8 @@ export default async function GeneratedPage({ searchParams }: GeneratedPageProps
                 <div className={styles.generationBody}>
                   <h3>{pack?.title ?? shoot.style_id}</h3>
                   <div className={styles.generationMeta}>
-                    <span>{resultImages.length || pack?.photos || 0} фото</span>
+                    <span>{shoot.status === 'completed' && resultImages.length === 0
+                      ? 'Сохранённые фотографии недоступны' : `${resultImages.length || pack?.photos || 0} фото`}</span>
                     <span>{new Date(shoot.created_at).toLocaleDateString('ru-RU')}</span>
                   </div>
                   {isProcessing ? (

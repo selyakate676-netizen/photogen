@@ -7,9 +7,18 @@ import {
 import { createServiceRoleClient } from "@/utils/supabase/admin";
 import { createClient } from "@/utils/supabase/server";
 import { getProviderErrorCode, logGenerationEvent } from "@/lib/ai/generation-log";
+import { requireAvailableReferences, snapshotReferenceKeys } from '@/lib/storage-availability';
 
 export async function confirmMockPaymentAndQueue(photoshootId: string, userId: string) {
   const supabase = await createClient();
+  const { data: candidate, error } = await supabase.from('photoshoots')
+    .select('id,persona_snapshot').eq('id', photoshootId).eq('user_id', userId).single();
+  if (error || !candidate) return { ok: false as const, code: 'PHOTOSHOOT_NOT_FOUND' as const };
+  try {
+    await requireAvailableReferences(snapshotReferenceKeys(candidate.persona_snapshot));
+  } catch {
+    return { ok: false as const, code: 'REFERENCE_MEDIA_UNAVAILABLE' as const };
+  }
   const photoshoot = await confirmMockPhotoshootPayment(supabase, photoshootId);
 
   if (!photoshoot || photoshoot.user_id !== userId) {

@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { getReplicateApiToken, getS3BucketName, getSiteUrl } from "@/lib/env";
 import { logReplicateWebhook } from "@/lib/replicate/webhook-security";
 import Replicate from "replicate";
+import { requireAvailableReferences } from '@/lib/storage-availability';
 
 // Функция получения токена API (как в training.ts)
 const replicate = new Replicate({
@@ -44,6 +45,7 @@ export async function startGenerationForPhotoshoot(photoshootId: string) {
   // 2. Берем ПЕРВОЕ фото как Image Reference
   // В будущем будем брать лучшее или давать выбор.
   const referenceImageKey = photoshoot.images[0];
+  await requireAvailableReferences([referenceImageKey]);
 
   // Генерируем временную ссылку на 2 часа
   const presignedGetCommand = new GetObjectCommand({

@@ -1,4 +1,5 @@
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { requireAvailableReferences } from '@/lib/storage-availability';
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import Replicate from "replicate";
 import sharp from "sharp";
@@ -1629,6 +1630,7 @@ export async function startMvpGenerationForPhotoshoot(
   }
 
   const serviceClient = createServiceRoleClient();
+  await requireAvailableReferences(personaReferenceKeys);
   await requireCurrentConsents(serviceClient, photoshoot.user_id, REQUIRED_ORDER_CONSENTS);
   logGenerationEvent("info", "generation_claim_started", "claim", photoshoot.id);
   const claimed = await claimPhotoshootGeneration(serviceClient, photoshoot.id);

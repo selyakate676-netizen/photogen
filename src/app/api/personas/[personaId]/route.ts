@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticatedDb, deletePrivateObjects, invalidInput, jsonError, parsePersonaBody, personaJson, PERSONA_SELECT, UUID_RE } from "@/lib/personas/api";
+import { authenticatedDb, ownsPersona, deletePrivateObjects, invalidInput, jsonError, parsePersonaBody, personaJson, PERSONA_SELECT, UUID_RE } from "@/lib/personas/api";
 
 type PersonaRouteContext = { params: Promise<{ personaId: string }> };
 
@@ -8,6 +8,7 @@ export async function GET(_request: Request, { params }: PersonaRouteContext) {
   if (!UUID_RE.test(personaId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { db, user } = await authenticatedDb();
   if (!user) return NextResponse.json({ error: "Auth required" }, { status: 401 });
+  if (!await ownsPersona(db, personaId, user.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { data, error } = await db.from("personas").select(PERSONA_SELECT).eq("id", personaId).single();
   if (error || !data) return error?.code === "PGRST116" ? NextResponse.json({ error: "Not found" }, { status: 404 }) : jsonError(error);
   return NextResponse.json({ persona: personaJson(data) });
@@ -18,6 +19,7 @@ export async function PATCH(request: Request, { params }: PersonaRouteContext) {
   if (!UUID_RE.test(personaId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { db, user } = await authenticatedDb();
   if (!user) return NextResponse.json({ error: "Auth required" }, { status: 401 });
+  if (!await ownsPersona(db, personaId, user.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   try {
     const body = parsePersonaBody(await request.json(), true);
     if (!Object.keys(body).length) return NextResponse.json({ error: "No editable fields" }, { status: 400 });
@@ -47,6 +49,7 @@ export async function DELETE(_request: Request, { params }: PersonaRouteContext)
   if (!UUID_RE.test(personaId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { db, user } = await authenticatedDb();
   if (!user) return NextResponse.json({ error: "Auth required" }, { status: 401 });
+  if (!await ownsPersona(db, personaId, user.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { data, error } = await db.rpc("delete_persona", { p_persona_id: personaId });
   if (error) return jsonError(error, "Could not delete persona");
   const storageCleaned = await deletePrivateObjects(data ?? []);

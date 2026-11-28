@@ -1,8 +1,16 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
+import { callbackOrigin } from '@/lib/auth/callback-origin'
 
 export async function POST(request: Request) {
+  let origin: string
+  try {
+    origin = callbackOrigin(process.env.NEXT_PUBLIC_SITE_URL, request.url,
+      process.env.NODE_ENV === 'production')
+  } catch {
+    return new NextResponse('Authentication configuration unavailable', { status: 503 })
+  }
   const supabase = await createClient()
 
   // Check if a user's session exists
@@ -11,12 +19,14 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser()
 
   if (user) {
-    await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut()
+    if (error) return NextResponse.json({ error: 'SIGNOUT_FAILED' }, { status: 503 })
   }
 
-  const url = new URL(request.url)
   revalidatePath('/', 'layout')
-  return NextResponse.redirect(new URL('/', url.origin), {
-    status: 302,
+  const response = NextResponse.redirect(new URL('/login', origin), {
+    status: 303,
   })
+  response.headers.set('Cache-Control', 'no-store')
+  return response
 }
