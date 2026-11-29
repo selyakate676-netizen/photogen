@@ -2,6 +2,60 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Полученный результат14 checks и уточнение polling E2E
+
+Владелец передал rollback_test_json: checks14, authenticated, все14 PASS.
+В обе стороны persona_update=ZERO_ROWS; photo_update/persona_delete/photo_delete
+=42501; три RPC=P0002. Это подтверждает отрицательные проверки в данном тесте,
+не только source-анализ. Поле rollback_required=true — указание завершить ROLLBACK,
+а не самостоятельное доказательство завершения транзакции. Выполнять файл повторно
+не нужно; требуется только подтверждение, что он выполнен целиком до ROLLBACK.
+
+Polling без публичного webhook И без старого signing secret технически возможен
+через существующий startMvpGenerationForPhotoshoot({waitForCompletion:true}):
+он НЕ передаёт webhook при predictions.create, опрашивает predictions.get,
+скачивает единственный output каждой prediction, сохраняет private S3 keys и
+переводит photoshoot в completed после проверки количества. Но штатная цепочка
+mockPayment -> startQueuedPhotoshootGeneration ЯВНО задаёт waitForCompletion:false.
+Поэтому просто опрос /api/ai/status проблему не решает. Предыдущий общий webhook
+blocker относится к штатному async режиму; отдельный sync recovery mode может его
+обойти без изменения Auth/public ingress, но пока НЕ реализован/не протестирован.
+
+Минимальный подготовленный сценарий: account1 + RECOVERY-TEST-1 и его новый S3
+reference; pack autumn-route (2 фото/20 кристаллов), google/nano-banana-2,1K,2:3,jpg.
+Один новый заказ => 2 последовательно создаваемые predictions => 2 результата.
+Цена Replicate на момент проверки29.11: $0.067/output1K, ожидаемо $0.134 за2
+успешных output (без налогов/комиссий/S3). Источник официальная карточка модели:
+https://replicate.com/google/nano-banana-2 . Не считать это жёстким финансовым cap.
+Баланс account1 и доступность пакета/фото проверять только перед согласованным
+запуском, не списывать/пополнять сейчас. При недостатке20 кристаллов STOP.
+
+Необходимая минимальная подготовка к sync-тесту (ещё НЕ применена):
+- Явно opt-in mode только отдельной временной сессии; mockPayment остаётся
+  ЕДИНСТВЕННЫМ dispatch и передаёт в adapter waitForCompletion:true. Не вызывать
+  дополнительно /api/ai/mvp-generate, не менять status/payment_source SQL.
+- Ограничить ожидание общим deadline, AbortSignal на каждый GET/download, общий
+  unit timeout; nginx timeout должен учитывать оба последовательных predictions.
+  Разрыв браузерного запроса не является отменой prediction/возвратом денег.
+- Ограничить две успешные CREATE; отключить auto retry POST для этой сессии на
+  ОБОИХ уровнях. В текущем adapter до5 попыток при429; установленный SDK1.4.0
+  сам повторяет POST429 (maxRetries5), GET429/5xx тоже. Claim предотвращает
+  конкурентный повтор заказа, но не является бюджетным ограничителем SDK.
+  При неоднозначном ответе CREATE STOP, сверить provider IDs, не повторять dispatch.
+- Целевые mock-тесты без сети: no webhook fields, ровно2 CREATE, failed/timeout
+  не вызывает новый CREATE, повторный claim не dispatch, S3/DB complete ровно2.
+- Filtered env отдельной сессии получает только новый Replicate token плюс
+  Supabase/S3; signing secret и CloudPayments отсутствуют. Production env и
+  действующий бесплатный стенд не менять. Public ingress/cron/training запрещены.
+- После отдельного разрешения: generation consent вручную, создать1заказ,
+  один mockPayment, дождаться2private results, проверить UI и доступ владельца;
+  сохранить данные, остановить сессию, очистить runtime token.
+
+На этом этапе только проверка кода/SDK и подготовка плана: исправления sync-mode,
+ограничителей и mock-тесты ещё предстоят. Paid E2E NO-GO до их успешной проверки
+и отдельного бюджета/разрешения. Ротация webhook остаётся задачей async production,
+но не обязательной технической зависимостью отдельного sync E2E.
+
 ### Итог узкой проверки перед rollback-тестом
 
 Получены настройки всех7 функций: RPC/internal helper принадлежат postgres,
