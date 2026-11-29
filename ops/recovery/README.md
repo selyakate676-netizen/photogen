@@ -2,6 +2,28 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Завершение E2E новой регистрации и следующий SQL-этап
+
+Третий тестовый аккаунт: владелец подтвердил успешный браузерный POST кнопки,
+вход и переход к согласиям. Последующая read-only проверка Admin API:
+email_confirmed_at заполнен, last_sign_in_at заполнен. Read-only REST:
+offer/privacy/personal_data версии2026-10-15 сохранены, все3 типа присутствуют.
+В app journal после применения policy совпадений otp_expired=0; журнал приложения
+не доказывает отсутствие ошибок в Supabase Auth Logs, доступных владельцу.
+P0 НОВОГО механизма регистрации на закрытом стенде ЗАКРЫТ по browser E2E + данным БД.
+Причина СТАРОГО otp_expired НЕ доказана; её не приравнивать к дефекту Referrer-Policy.
+Production пока не получил исправления: 4b4d523 обязательно включить в итоговый релиз
+вместе с соответствующим Nginx response policy и проверить после закрытой выкладки.
+
+Следующий ручной этап без pooler: Supabase Dashboard > SQL Editor > New query,
+роль postgres. Вставить ЦЕЛИКОМ ops/recovery/foreign-mutations-preflight-editor.sql
+и выполнить без выделения отдельных строк. Это только READ ONLY catalog preflight,
+НЕ foreign-mutations-rollback-editor.sql. Сохранить все наборы результатов (таблицы,
+FK, policies, triggers, функции/флаги) для точечного разбора; не публиковать секреты,
+если они неожиданно обнаружатся в определениях функций. Пароль не требуется.
+При ошибке сообщить только SQLSTATE/текст без чувствительных данных; rollback-тест
+не запускать до разбора и отдельного разрешения. Production БД не изменялась.
+
 ### Диагностика 403 подтверждения третьего аккаунта
 
 После отдельного согласования применён ТОЛЬКО policy /auth/confirm в закрытом
@@ -189,7 +211,7 @@ certbot reconfigure --cert-name photogenlab.ru --webroot -w /var/www/letsencrypt
 | Gate | Статус |
 |---|---|
 | RC build, закрытый HTTPS, профиль/logout первого аккаунта | PASS по выполненным тестам |
-| Новый Confirm signup template | Применён владельцем; E2E PENDING, P0 OPEN |
+| Новый Confirm signup template | Browser E2E + read-only email/3 consents PASS на стенде; production 4b4d523 обязателен |
 | SQL Editor preflight и чужие мутации/RPC | Подготовлены, NOT RUN |
 | Старые медиа | Записи сохранены, guard/UI подготовлены; новые references проверены ранее |
 | Replicate token / S3 / Supabase API keys | Ранее проверены, не перепроверялись |
