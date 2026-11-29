@@ -1,0 +1,108 @@
+# FUTURE PUBLIC TEMPLATE, NOT INSTALLED. Separate approval required.
+# Replaces the closed config; do not load both copies of the maps/log_format.
+# Install photogen-proxy.inc at /etc/nginx/photogen-proxy.inc.
+map $arg_url $photogen_safe_image {
+    default 0;
+    "/before-1.png" 1;
+    "%2Fbefore-1.png" 1;
+    "/selfie-3.png" 1;
+    "%2Fselfie-3.png" 1;
+    "/before-main.png" 1;
+    "%2Fbefore-main.png" 1;
+    "/before-2.png" 1;
+    "%2Fbefore-2.png" 1;
+    "/studio-stool-woman.png" 1;
+    "%2Fstudio-stool-woman.png" 1;
+    "/body-profile/height-petite-icon.png" 1;
+    "%2Fbody-profile%2Fheight-petite-icon.png" 1;
+    "/body-profile/height-average-icon.png" 1;
+    "%2Fbody-profile%2Fheight-average-icon.png" 1;
+    "/body-profile/height-tall-icon.png" 1;
+    "%2Fbody-profile%2Fheight-tall-icon.png" 1;
+    "/body-profile/build-slim-icon.png" 1;
+    "%2Fbody-profile%2Fbuild-slim-icon.png" 1;
+    "/body-profile/build-average-icon.png" 1;
+    "%2Fbody-profile%2Fbuild-average-icon.png" 1;
+    "/body-profile/build-feminine-icon.png" 1;
+    "%2Fbody-profile%2Fbuild-feminine-icon.png" 1;
+    "/body-profile/figure-hourglass-icon.png" 1;
+    "%2Fbody-profile%2Ffigure-hourglass-icon.png" 1;
+    "/body-profile/figure-pear-icon.png" 1;
+    "%2Fbody-profile%2Ffigure-pear-icon.png" 1;
+    "/body-profile/figure-rectangle-icon.png" 1;
+    "%2Fbody-profile%2Ffigure-rectangle-icon.png" 1;
+    "/body-profile/figure-inverted-icon.png" 1;
+    "%2Fbody-profile%2Ffigure-inverted-icon.png" 1;
+    "/body-profile/figure-apple-icon.png" 1;
+    "%2Fbody-profile%2Ffigure-apple-icon.png" 1;
+}
+log_format photogen_safe '$status upstream=$upstream_status';
+server {
+    listen 443 ssl;
+    server_name photogenlab.ru;
+    if ($host != photogenlab.ru) { return 444; }
+
+    ssl_certificate /etc/letsencrypt/live/photogenlab.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/photogenlab.ru/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log /var/log/nginx/photogen-access.log photogen_safe;
+    # Raw errors may include URLs; use the safe classifier before enabling diagnostics.
+    error_log /dev/null crit;
+    client_max_body_size 1m;
+    merge_slashes on;
+    if ($http_next_action != "") { return 403; }
+    if ($request_uri ~ "^[^?]*%") { return 403; }
+    location ~* ^/(api/(ai|payments|webhooks|internal)(/|$)|pinterest[.]xml$) { return 403; }
+    location = /api/consents {
+        if ($request_method !~ ^(GET|POST)$) { return 403; }
+        include /etc/nginx/photogen-proxy.inc;
+    }
+    location ~ ^/api/personas(?:/[0-9a-fA-F-]+)?$ {
+        if ($request_method !~ ^(GET|POST|PATCH)$) { return 403; }
+        include /etc/nginx/photogen-proxy.inc;
+    }
+    location = /api/personas/bootstrap {
+        if ($request_method != POST) { return 403; }
+        include /etc/nginx/photogen-proxy.inc;
+    }
+    location ~ ^/api/personas/[0-9a-fA-F-]+/photos$ {
+        if ($request_method !~ ^(GET|POST)$) { return 403; }
+        client_max_body_size 16m;
+        include /etc/nginx/photogen-proxy.inc;
+    }
+    location ~* ^/api(?:/|$) { return 403; }
+    location = /auth/confirm {
+        if ($request_method !~ ^(GET|POST)$) { return 403; }
+        client_max_body_size 4k;
+        proxy_hide_header Referrer-Policy;
+        add_header Referrer-Policy origin always;
+        add_header Cache-Control no-store always;
+        include /etc/nginx/photogen-proxy.inc;
+    }
+    location = /auth/signout {
+        if ($request_method != POST) { return 403; }
+        include /etc/nginx/photogen-proxy.inc;
+    }
+    location = /_next/image {
+        if ($request_method !~ ^(GET|HEAD)$) { return 403; }
+        if ($photogen_safe_image = 0) { return 403; }
+        include /etc/nginx/photogen-proxy.inc;
+    }
+    location / {
+        if ($request_method !~ ^(GET|HEAD)$) { return 403; }
+        include /etc/nginx/photogen-proxy.inc;
+    }
+}
+
+# Canonicalize www BEFORE serving auth forms (strict Origin remains unchanged).
+server {
+    listen 443 ssl;
+    server_name www.photogenlab.ru;
+    ssl_certificate /etc/letsencrypt/live/photogenlab.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/photogenlab.ru/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    error_log /dev/null crit;
+    return 308 https://photogenlab.ru$request_uri;
+}

@@ -19,7 +19,15 @@ fi
 [[ $(dirname -- "$previous") == /srv/photogen/releases && "$previous" != "$target" ]] || exit 1
 test -f "$previous/node_modules/next/dist/bin/next"
 test -f "$previous/.next/BUILD_ID"
-pm2_as_app() { /usr/sbin/runuser -u photogen -- /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin PM2_HOME=/home/photogen/.pm2 /usr/bin/pm2 "$@"; }
+for release in "$target" "$previous"; do
+  test ! -L "$release/node_modules"
+  case "$(readlink -f "$release/node_modules/next/dist/bin/next")" in
+    "$release/node_modules/"*) ;;
+    *) echo 'Dependencies must be self-contained' >&2; exit 1 ;;
+  esac
+  test "$(readlink -f "$release/.env.local")" = /srv/photogen/shared/.env.local
+done
+pm2_as_app() { /usr/sbin/runuser -u photogen -- /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin PM2_HOME=/home/photogen/.pm2 RECOVERY_GENERATION_MODE= /usr/bin/pm2 "$@"; }
 switch_link() {
   ln -sfn "$1" /srv/photogen/.current.next
   mv -Tf /srv/photogen/.current.next /srv/photogen/current
@@ -27,6 +35,7 @@ switch_link() {
 start_loopback() {
   pm2_as_app delete photogen >/dev/null 2>&1 || true
   pm2_as_app start /usr/bin/node --name photogen --interpreter none --cwd /srv/photogen/current \
+    --max-restarts 3 --restart-delay 5000 \
     --output /dev/null --error /dev/null -- \
     --env-file=/srv/photogen/shared/.env.local \
     /srv/photogen/current/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001

@@ -91,6 +91,21 @@ sleep() { :; }
         self.assertNotEqual(self.switches().returncode, 0)
         self.assertFalse(self.log.exists())
 
+    def test_external_dependency_symlink_stops_before_pm2(self):
+        r = self.root / 'releases/new'
+        (r / 'node_modules/next/dist/bin/next').unlink()
+        (r / 'node_modules/next/dist/bin/next').symlink_to(
+            self.root / 'releases/old/node_modules/next/dist/bin/next')
+        self.assertNotEqual(self.switches().returncode, 0)
+        self.assertFalse(self.log.exists())
+
+    def test_rollback_env_must_also_use_shared_file(self):
+        old = self.root / 'releases/old/.env.local'
+        old.unlink()
+        old.write_text('SYNTHETIC=stale\n')
+        self.assertNotEqual(self.switches().returncode, 0)
+        self.assertFalse(self.log.exists())
+
     def build(self, mode="success"):
         r = self.root / "releases/new"
         (r / ".next/BUILD_ID").unlink()
@@ -161,6 +176,7 @@ atomic_switch_current() { echo link >> "$OPS_LOG"; [[ "$MODE" != link_fail ]]; }
 pm2_mock() { echo "$1" >> "$OPS_LOG"; }
 start_current_loopback() { echo start >> "$OPS_LOG"; [[ "$MODE" != start_fail ]]; }
 wait_for_login() { echo health >> "$OPS_LOG"; [[ "$MODE" != health_fail ]]; }
+assert_pm2_clean() { echo env-check >> "$OPS_LOG"; [[ "$MODE" != secret_fail ]]; }
 remove_release_dir() { echo cleanup >> "$OPS_LOG"; }
 git() { :; }
 '''
@@ -178,7 +194,7 @@ git() { :; }
         self.assertLess(operations.index('health'), operations.index('save'))
 
     def test_unhealthy_rollback_never_saves_or_cleans_release(self):
-        for mode in ('start_fail', 'health_fail', 'link_fail'):
+        for mode in ('start_fail', 'health_fail', 'link_fail', 'secret_fail'):
             with self.subTest(mode=mode):
                 result, operations = self.run_rollback(mode)
                 self.assertEqual(result.returncode, 7)

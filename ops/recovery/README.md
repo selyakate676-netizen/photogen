@@ -2,6 +2,69 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Постоянный offline candidate, CI/CD и публичные шаблоны подготовлены
+
+Без запуска/переключения создан /srv/photogen/releases/candidate-0647a6e-permanent:
+app/build0647a6e и собственная копия уже проверенных dependencies. Манифесты и lock
+совпадают с original кромеCRLF/LF (значимых изменений нет). node_modules НЕ symlink,
+23внутренних symlinks остаются внутри, Next-файл имеет отдельный inode, BUILD_ID
+тотже2HwML93fOv5h6BSMY4MwX. .env.local остаётся symlinkshared, env не копировался.
+Размер709064KiB (~692.4MiB), свободно6599820KiB (~6.29GiB). Original и оба RC
+сохранены; текущий closed stand не менялся, npm/build повторно не выполнялись.
+
+Workflow теперь привязан к GitHub Environment production (раньше environment gate
+был только инструкцией). Ручной dispatchmain/confirm=true сохранён, автодеплой OFF.
+До cutover проверяются независимость deps, bounded build и health; до КАЖДОГО PM2
+save выполняется verify-pm2-state.cjs через stdin из pm2jlist. Проверяет private
+env keys/вложенный env и recoverymode, вывод только PASS/FAIL без значений. Релиз
+и rollback сохраняются только после health и secret-free manager state. PM2 config
+приведён к directNode --env-file, loopback3001; restartdelay5s/maxrestarts3,
+clean env и RECOVERY_GENERATION_MODE='' предотвращают перенос тестового режима.
+switch-release дополнительно проверяет rollback env/shared и внешние deps symlinks.
+
+Новый nginx-public.conf.disabled НЕ установлен: TLS443/canonicalroot, www308,
+unknown Host444,16m upload, cookiebuffers, confirmPolicyorigin; всеpaid API,
+webhooks, cron/ServerActions остаются закрытыми. Это безопасный PUBLIC-READINESS
+шаблон, не разрешение платежей/генерации. Загружать вместо closed template, не
+одновременно (общие map/logformat). Реальная публичная активация отдельным шагом.
+configure-tls-renewal.sh --approved-http01 подготовлен: только verified root kit
+под/root, existingACMEwebroot и отдельно открытый80; installreloadhook,
+certbotreconfigurewebroot, stagingrenew--dry-run--run-deploy-hooks, и ТОЛЬКО затем
+certbot.timer. Сам порты/DNS/Nginxsites не меняет. Сейчас НЕ выполнялся/не установлен.
+Источники: https://eff-certbot.readthedocs.io/en/stable/using.html и man/certbot.html.
+
+Только проверки изменённых частей:5switch mockcases PASS (3регрессии изменённого
+скрипта+2новых отказа),2workflow rollback cases PASS с новымsecretguardотказом,
+4синтетических PM2 persistence cases PASS. Bash/YAML/Node syntax PASS;
+nginx-t объединённого futureTLS443+HTTP01 шаблона PASS, без запускаlisteners.
+Реальный PM2/cutover/ACMEdryrun НЕ запускались. Бизнес-код/БД/секреты не менялись.
+
+Единый owner-пакет для следующего согласования:
+1. GitHub production Environment: разрешённая mainbranch, доступные protection/
+   requiredreviewer settings (не предполагать возможности тарифа). Secrets:
+   VPS_IP=141.133.201.64; VPS_HOST_FINGERPRINT=ранее проверенный hostfingerprint;
+   VPS_SSH_KEY=НОВЫЙ отдельный CI->VPS key дляphotogen, не admin и не GitHubpullkey.
+   Variables: NEXT_PUBLIC_SUPABASE_URL=https://mwcrdfohhkfavezdfpcc.supabase.co,
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=новыйpublishable (публичный),
+   NEXT_PUBLIC_SITE_URL=https://photogenlab.ru, NEXT_PUBLIC_YANDEX_METRIKA_ID=
+   выбранный публичный ID (workflow требует непустое значение; определить до запуска).
+   Новых private API keys/DB passwords в GitHub не копировать. Настройки/ключи агент
+   не создавал: они требуют GitHub action владельца и одобрения установки CI key.
+2. Одним разрешением: установка проверенного rootbuildhelper+visudosudoers,
+   новогоCIauthorizedkey, проверка SSH CIkey; push/merge review, первая promotion с
+   offlinecandidate и originalrollback. После закрытого smoke и PM2dumpguard —
+   отдельно persistence; затем первый ручной workflow. Ничего из этого не применено.
+3. Replicate Support: ротация defaultwebhooksecret перед productionasync;
+   платформаCP: terminalactive/90days/10payments, ротацияsecret и testmode.
+   При отсутствии ответа оплаты/cron/публичная генерация остаются OFF. Ранее30
+   платежныхmock/sourceтестов не повторялись, livepayment readiness NOT PROVEN.
+4. После выполнения launchgates — отдельное разрешение public443/ACME80 и запуска
+   configure-tls-renewal; до этого сертификатmanualDNS01, истекает25.02.2027.
+
+Самостоятельно доступная подготовка исчерпана; публичный full-service запуск NO-GO
+до asyncwebhook/CPрешения и согласованных GitHub/install/cutover шагов. Контролируемая
+генерация polling уже PASS, не повторять её и не переносить recoverymode вproduction.
+
 ### Контролируемая E2E генерация ЗАВЕРШЕНА; paid gate снова закрыт
 
 Заказ8ad19dcb-ac3b-42dc-b30b-98117bf96c8a: владелец выполнил один mockPayment,

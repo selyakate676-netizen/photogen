@@ -19,6 +19,7 @@ concurrency:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && inputs.confirm_production_deploy == true
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -56,11 +57,16 @@ jobs:
             previous_release=""
 
             start_current_loopback() {
-              /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin PM2_HOME="$PM2_HOME" \
+              /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin PM2_HOME="$PM2_HOME" RECOVERY_GENERATION_MODE= \
                 "$PM2_BIN" start /usr/bin/node --name photogen --interpreter none \
+                --max-restarts 3 --restart-delay 5000 \
                 --cwd "$CURRENT_LINK" --output /dev/null --error /dev/null -- \
                 --env-file="$PRODUCTION_ENV_FILE" \
                 "$CURRENT_LINK/node_modules/next/dist/bin/next" start --hostname 127.0.0.1 --port 3001
+            }
+
+            assert_pm2_clean() {
+              "$PM2_BIN" jlist | /usr/bin/node "$RELEASE_DIR/ops/recovery/verify-pm2-state.cjs"
             }
 
             wait_for_login() {
@@ -129,7 +135,7 @@ jobs:
                   exit "$exit_code"
                 fi
                 "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-                if start_current_loopback && wait_for_login 3001; then
+                if start_current_loopback && wait_for_login 3001 && assert_pm2_clean; then
                   "$PM2_BIN" save
                   echo "ROLLBACK_HEALTHY"
                 else
@@ -160,6 +166,11 @@ jobs:
             test -d "$previous_release"
             # Refuse transient RCs whose dependencies exist only inside a bind-mount namespace.
             test -f "$previous_release/node_modules/next/dist/bin/next"
+            test ! -L "$previous_release/node_modules"
+            case "$(readlink -f "$previous_release/node_modules/next/dist/bin/next")" in
+              "$previous_release/node_modules/"*) ;;
+              *) echo "Current dependencies must be self-contained"; exit 1 ;;
+            esac
             test -x /usr/local/sbin/photogen-build
             sudo -n -l /usr/local/sbin/photogen-build "$RELEASE_DIR" >/dev/null
             mkdir -p "$RELEASES_DIR"
@@ -195,7 +206,7 @@ jobs:
               echo "Candidate port $CANDIDATE_PORT is already in use"
               exit 1
             fi
-            /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 \
+            /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 RECOVERY_GENERATION_MODE= \
               PORT="$CANDIDATE_PORT" /usr/bin/bash "$RELEASE_DIR/scripts/start-production.sh" >/dev/null 2>&1 &
             candidate_pid=$!
             candidate_ready=0
@@ -218,6 +229,7 @@ jobs:
             start_current_loopback
             wait_for_login 3001
             "$PM2_BIN" describe photogen >/dev/null
+            assert_pm2_clean
             "$PM2_BIN" save
             cutover_started=0
             cleanup_releases_except "$RELEASE_DIR" "$previous_release"
