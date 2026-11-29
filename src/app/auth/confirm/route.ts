@@ -12,7 +12,8 @@ function origin(request: Request) {
 }
 const headers = {
   'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
+  // HTML form POST must preserve Origin; never send the token-bearing URL as Referer.
+  'Referrer-Policy': 'origin',
   'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   'X-Content-Type-Options': 'nosniff',
 };

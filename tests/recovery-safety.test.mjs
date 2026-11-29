@@ -42,9 +42,19 @@ test('confirmation GET does not consume token; POST checks origin and verifies o
   const route=load('src/app/auth/confirm/route.ts',{'@/utils/supabase/server':{createClient:async()=>({auth:{verifyOtp:async()=>{calls++;return {error:null};}}})},'@/lib/auth/callback-origin':{callbackOrigin:()=> 'https://photogenlab.ru'}});
   const hash='a'.repeat(64);
   const get=await route.GET(new Request('https://photogenlab.ru/auth/confirm?token_hash='+hash));
-  assert.equal(get.status,200);assert.equal(calls,0);assert.equal(get.headers.get('referrer-policy'),'no-referrer');
+  assert.equal(get.status,200);assert.equal(calls,0);assert.equal(get.headers.get('referrer-policy'),'origin');
+  assert.match(await get.text(), /form method="post" action="\/auth\/confirm"/);
+  const nginx=fs.readFileSync(new URL('../ops/recovery/nginx.conf',import.meta.url),'utf8');
+  // The method guard contains a brace: inspect through the include instead.
+  assert.match(nginx.split('location = /auth/confirm {')[1].split('include ')[0], /add_header Referrer-Policy origin always/);
+  assert.match(nginx.split('location = /auth/confirm {')[1].split('include ')[0], /proxy_hide_header Referrer-Policy/);
   const req=origin=>new Request('https://photogenlab.ru/auth/confirm',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:'token_hash='+hash});
   assert.equal((await route.POST(req('https://evil.example'))).status,403);assert.equal(calls,0);
+  for(const origin of ['null','https://www.photogenlab.ru','http://photogenlab.ru']) {
+    assert.equal((await route.POST(req(origin))).status,403);assert.equal(calls,0);
+  }
+  const absent=new Request('https://photogenlab.ru/auth/confirm',{method:'POST',headers:{'referer':'https://photogenlab.ru/','x-forwarded-host':'photogenlab.ru','x-forwarded-proto':'https'},body:'token_hash='+hash});
+  assert.equal((await route.POST(absent)).status,403);assert.equal(calls,0);
   const post=await route.POST(req('https://photogenlab.ru'));assert.equal(post.status,303);assert.equal(calls,1);assert.equal(new URL(post.headers.get('location')).origin,'https://photogenlab.ru');
 });
 test('logout uses canonical 303, handles signout failure, invalidates layout',async()=>{

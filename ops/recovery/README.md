@@ -2,6 +2,31 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Диагностика 403 подтверждения третьего аккаунта
+
+Read-only Admin API: email третьего alias по-прежнему НЕ подтверждён.
+Безопасные POST с token_hash=invalid: canonical Origin ->400 upstream400;
+null/отсутствующий/чужой/www Origin ->403 upstream403. Следовательно этот отказ
+воспроизводится в приложении, Nginx пропускает POST. Host/X-Forwarded-Host заданы
+proxy как photogenlab.ru, X-Forwarded-Proto=https; Origin/Referer не переписываются.
+Redirect в коде canonical HTTPS, до него запрос с неканоническим Origin не доходит.
+Исторический безопасный access log не содержит заголовков/метода/маршрута, поэтому
+точный Origin последнего ручного POST не установлен; не считать его измеренным.
+
+Найден дефект: no-referrer на HTML form navigation POST сериализует Origin как null
+по https://fetch.spec.whatwg.org/#append-a-request-origin-header . Подготовлены
+Referrer-Policy: origin в route и closed Nginx; proxy_hide_header исключает старый
+upstream policy/дублирование. Передаётся только origin, не путь/query с token_hash.
+Строгая проверка Origin, CSP form-action self и запреты Nginx сохранены.
+Целевой handler-тест PASS (мок verifyOtp): GET не потребляет токен, чужой/null/
+отсутствующий/http/www Origin запрещён, canonical POST подтверждает один раз и
+даёт canonical303. Браузерная автоматизация в локальной среде завершилась таймаутом,
+не является PASS и не подтверждает реальные заголовки браузера владельца.
+Активный RC/конфигурация НЕ изменены, сборки не было. Следующий минимальный шаг:
+применить только исправленный response policy к /auth/confirm в закрытом Nginx
+после nginx -t, затем браузерный повтор; исходный route включить в будущий релиз.
+Это не требует отключения CSRF или административного подтверждения/email resend.
+
 ### Независимое завершение подготовки запуска и отката
 
 Дополнение: workflow сохраняет PM2 только ПОСЛЕ успешного health check; откат
