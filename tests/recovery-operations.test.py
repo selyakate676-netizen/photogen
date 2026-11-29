@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 REPO = Path(__file__).resolve().parents[1]
@@ -136,6 +137,54 @@ sleep() { :; }
         self.assertNotEqual(r.returncode, 0)
         self.assertNotIn("BOUNDED_BUILD_PASS", r.stdout)
         self.assertIn("stop", self.log.read_text())
+
+
+class WorkflowRollback(unittest.TestCase):
+    """Execute only the workflow's error handler with synthetic operations."""
+
+    def run_rollback(self, mode):
+        source = (REPO / '.github/workflows/deploy.yml').read_text()
+        shell = textwrap.dedent(source.split('          script: |\n', 1)[1])
+        handler = shell.split('rollback_on_error() {', 1)[1].split('\n}\n', 1)[0]
+        handler = 'rollback_on_error() {' + handler + '\n}\n'
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'operations'
+            prelude = r'''
+set -euo pipefail
+candidate_pid=''
+cutover_started=1
+previous_release=synthetic-old
+RELEASE_DIR=synthetic-new
+REPO_DIR=synthetic-repo
+PM2_BIN=pm2_mock
+atomic_switch_current() { echo link >> "$OPS_LOG"; [[ "$MODE" != link_fail ]]; }
+pm2_mock() { echo "$1" >> "$OPS_LOG"; }
+start_current_loopback() { echo start >> "$OPS_LOG"; [[ "$MODE" != start_fail ]]; }
+wait_for_login() { echo health >> "$OPS_LOG"; [[ "$MODE" != health_fail ]]; }
+remove_release_dir() { echo cleanup >> "$OPS_LOG"; }
+git() { :; }
+'''
+            # EXIT trap supplies a real nonzero status to the actual handler.
+            result = subprocess.run(['bash', '-c', prelude + handler +
+                                     'trap rollback_on_error EXIT\nexit 7\n'],
+                                    env={**os.environ, 'MODE': mode, 'OPS_LOG': str(log)},
+                                    capture_output=True, text=True, timeout=10)
+            return result, log.read_text().splitlines()
+
+    def test_healthy_rollback_saves_after_health_and_retains_failure(self):
+        result, operations = self.run_rollback('success')
+        self.assertEqual(result.returncode, 7)
+        self.assertIn('ROLLBACK_HEALTHY', result.stdout)
+        self.assertLess(operations.index('health'), operations.index('save'))
+
+    def test_unhealthy_rollback_never_saves_or_cleans_release(self):
+        for mode in ('start_fail', 'health_fail', 'link_fail'):
+            with self.subTest(mode=mode):
+                result, operations = self.run_rollback(mode)
+                self.assertEqual(result.returncode, 7)
+                self.assertNotIn('save', operations)
+                self.assertNotIn('cleanup', operations)
+                self.assertIn('manual recovery required', result.stdout)
 
 
 if __name__ == "__main__":

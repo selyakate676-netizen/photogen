@@ -20,7 +20,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && inputs.confirm_production_deploy == true
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Deploy immutable release via SSH
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
@@ -61,6 +61,16 @@ jobs:
                 --cwd "$CURRENT_LINK" --output /dev/null --error /dev/null -- \
                 --env-file="$PRODUCTION_ENV_FILE" \
                 "$CURRENT_LINK/node_modules/next/dist/bin/next" start --hostname 127.0.0.1 --port 3001
+            }
+
+            wait_for_login() {
+              for wait_attempt in $(seq 1 20); do
+                if curl --fail --silent --connect-timeout 2 --max-time 3 "http://127.0.0.1:$1/login" >/dev/null; then
+                  return 0
+                fi
+                sleep 1
+              done
+              return 1
             }
 
             atomic_switch_current() {
@@ -114,10 +124,18 @@ jobs:
               fi
               if [ "$exit_code" -ne 0 ] && [ "$cutover_started" -eq 1 ] && [ -n "$previous_release" ]; then
                 echo "Deploy failed after cutover; restoring previous release"
-                atomic_switch_current "$previous_release"
+                if ! atomic_switch_current "$previous_release"; then
+                  echo "ROLLBACK_LINK_FAILED; manual recovery required"
+                  exit "$exit_code"
+                fi
                 "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-                start_current_loopback
-                "$PM2_BIN" save
+                if start_current_loopback && wait_for_login 3001; then
+                  "$PM2_BIN" save
+                  echo "ROLLBACK_HEALTHY"
+                else
+                  echo "ROLLBACK_UNHEALTHY; manual recovery required"
+                  exit "$exit_code"
+                fi
               fi
               if [ "$exit_code" -ne 0 ]; then
                 remove_release_dir "$RELEASE_DIR" 2>/dev/null || true
@@ -173,16 +191,17 @@ jobs:
             sudo -n /usr/local/sbin/photogen-build "$RELEASE_DIR"
             test -f .next/BUILD_ID
 
-            if curl --fail --silent "http://127.0.0.1:$CANDIDATE_PORT/" >/dev/null 2>&1; then
+            if curl --silent --connect-timeout 2 --max-time 3 "http://127.0.0.1:$CANDIDATE_PORT/" >/dev/null 2>&1; then
               echo "Candidate port $CANDIDATE_PORT is already in use"
               exit 1
             fi
-            PORT="$CANDIDATE_PORT" /usr/bin/bash "$RELEASE_DIR/scripts/start-production.sh" >/dev/null 2>&1 &
+            /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 \
+              PORT="$CANDIDATE_PORT" /usr/bin/bash "$RELEASE_DIR/scripts/start-production.sh" >/dev/null 2>&1 &
             candidate_pid=$!
             candidate_ready=0
             for wait_attempt in $(seq 1 20); do
               kill -0 "$candidate_pid" 2>/dev/null || { echo "Candidate exited before smoke passed"; exit 1; }
-              if curl --fail --silent --show-error "http://127.0.0.1:$CANDIDATE_PORT/" >/dev/null; then
+              if curl --fail --silent --connect-timeout 2 --max-time 3 "http://127.0.0.1:$CANDIDATE_PORT/login" >/dev/null; then
                 candidate_ready=1
                 break
               fi
@@ -197,17 +216,9 @@ jobs:
             atomic_switch_current "$RELEASE_DIR"
             "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
             start_current_loopback
-            "$PM2_BIN" save
-            production_ready=0
-            for wait_attempt in $(seq 1 20); do
-              if curl --fail --silent --show-error http://127.0.0.1:3001/ >/dev/null; then
-                production_ready=1
-                break
-              fi
-              sleep 1
-            done
-            test "$production_ready" -eq 1
+            wait_for_login 3001
             "$PM2_BIN" describe photogen >/dev/null
+            "$PM2_BIN" save
             cutover_started=0
             cleanup_releases_except "$RELEASE_DIR" "$previous_release"
             releases_after=$(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l)
