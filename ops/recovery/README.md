@@ -2,6 +2,79 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Контролируемая E2E генерация ЗАВЕРШЕНА; paid gate снова закрыт
+
+Заказ8ad19dcb-ac3b-42dc-b30b-98117bf96c8a: владелец выполнил один mockPayment,
+в UI две фотографии/Готово. Заключительная read-only проверка подтвердила completed,
+payment_source=crystals,2уникальных generation IDs и2уникальных внутренних result keys.
+Обе Replicate predictions succeeded, modelgoogle/nano-banana-2, image_output_count1
+каждая, resolution_target1K. predict_time9.624887977s и8.971052941s (сумма18.59594s);
+от первой created_at до второй completed_at21.590035102s. Полный app claim->completed
+интервал по доступным полям не установлен; не приравнивать provider окно к нему.
+Prediction API cost/pricing не предоставил (null): ФАКТИЧЕСКОЕ списание не установлено,
+ожидаемые$0.134 остаются расчётом по тарифу, подтвердить владельцу Replicate Billing.
+
+S3 HEAD+signed ranged GET: оба JPEG присутствуют,184946 и157820bytes; анонимный
+GET обоих запрещён. Signed URLs/ключи/содержимое изображений в отчёт не выводились.
+Ledger: ровно1debit -20 сreferencephotoshootэтогоID, balance_after0; test credit+20
+сохранён отдельно какrecovery_test; текущий wallet0. ID-only log содержит ровно2
+разные provider IDs, совпадающие с generation_id. Повторных успешных CREATE не
+обнаружено; наличие одной credit/debit и claim/retry guards соответствует одному
+dispatch. Независимого wire-level журнала всех HTTP CREATE попыток не велось.
+Это PASS реальной цепочки через polling, НЕ PASS внешней доставки webhook/CP.
+
+После проверки: exact paid Nginx config заменён прежним closed backup, nginx-t/HUP
+PASS, mockPayment403. Unitphotogen-polling-0647a6e-armed остановлена (MainPID0;
+SIGTERM завершился143, reset-failed выполнен), targetarmed=false/completed=true.
+Namespace alias /run/photogen-polling-token-source удалён. Disarmed app запущена
+без token/RECOVERY mode; фотографии/заказ/ledger не удалялись. Production env,
+current, публичные ports, CP и cron не изменялись. Новых predictions не запускали.
+
+### Следующий пакет CI/CD и платёжного контура — только подготовка
+
+CI/CD, без повторных аудитов/тестов:
+1. После отдельного согласования создать НОВЫЙ ключ Actions->VPS userphotogen
+   (не admin key и не старые credentials); публичный ключ добавить только этому
+   пользователю. GitHub repo read-only deploy key на VPS уже есть — не менять.
+2. В GitHub Environment production настроить approval gate и новые Secrets:
+   VPS_IP, VPS_SSH_KEY, VPS_HOST_FINGERPRINT. Vars только публичные SUPABASE_URL,
+   publishable key под существующим NEXT_PUBLIC_SUPABASE_ANON_KEY, canonical SITE_URL
+   и выбранный Metrika ID. Ни service_role, Replicate, S3 secret, ни DB password
+   в Actions не копировать. Старые Actions/VPS keys отозвать после сверки consumers.
+3. Одобрить root-owned install проверенного photogen-build и узкого sudoers из kit,
+   visudo-cf до включения. Сейчас НЕ установлены. Никакого общего sudo photogen.
+4. Push/merge и переключение current требуют отдельного разрешения. Workflow только
+   workflow_dispatch main + confirm=true; будущий запуск НЕ выполнять автоматически
+   вслед за push. Первая постоянная установка через switch-release с explicitrollback,
+   затем Actions; текущий RC имеет bind dependencies — сначала самостоятельный
+   node_modules из lock и контроль диска, старые релизы не удалять до этого.
+5. В production env НЕ включать RECOVERY_GENERATION_*; defaultflow остаётся async.
+   Перенести callback/confirm4b4d523, guards утраченных media, logout fixes,16m upload,
+   proxy buffers и response policy. Закрытый smoke, health/rollback проверка, затем
+   отдельное разрешение PM2 persistence/public listener. TLS renewal HTTP01 только
+   после разрешения80; manual DNS01 не считать автоматическим продлением.
+
+Платёжный контур, без внешних/платных вызовов:
+1. Владелец запрашивает у учебной платформы в одном обращении: активен ли terminal,
+   срок90дней/остаток10платежей, ротацию API Secret после утраты VPS, проверенные
+   webhook URLs и возможность тестового режима. Без ответа checkout/CP/cron OFF.
+2. Новый секрет только защищённый VPS env после согласования; HMAC rawbody доRPC,
+   invoice/amount/currency/terminal consistency и duplicate/reordered notifications
+   проверять целевыми mocks при изменениях. Пройденные30тестов не повторялись;
+   они не заменяют проверку фактических production payment RPC/терминала.
+3. Отдельно согласовать read-only сверку прежнего pending payment и queued-заказа
+   без payment_source; ничего не повторно списывать/запускать. Worker dry-run сначала
+   на allowlisted ID; cron marker не создавать до разбора очереди/возвратов.
+4. Затем отдельно согласованный один payment E2E с бюджетом. До него никаких
+   check/pay/fail replay в production: webhook POST может мутировать БД.
+5. Replicate default signing secret всё ещё требует Support/ротации для штатного
+   async production. Polling recovery не включать в production как молчаливый обход.
+
+Оставшиеся owner actions одним пакетом: подтвердить фактическую стоимость Billing;
+получить ответы Replicate Support/учебной платформы; затем согласовать Actions key,
+helper install и release push/cutover. До этого public launch NO-GO, но регистрация,
+изоляция персон и контролируемая polling E2E имеют подтверждённый PASS.
+
 ### Однократное тестовое начисление и готовность указанного заказа
 
 По отдельному разрешению владельца выполнен ОДИН POST существующего credit_wallet:
