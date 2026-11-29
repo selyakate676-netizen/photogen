@@ -2,6 +2,40 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### CI-доступ настроен; остались три GitHub Environment Secrets
+
+Helper /usr/local/sbin/photogen-build установленroot:root0755, sudoersroot0440,
+hash/syntax/visudo проверены. Новым CI SSH key подтверждены loginphotogen,
+единственное sudo разрешение helper, отказ общегоsudo/недопустимогоbuildpath,
+запретTCPforwarding. Сборки/деплоя в этой проверке не было; повторять не требуется.
+Найденный photogen_github_actions создан30.09 до аварии, не переиспользован.
+Единственный новый privatekey C:\Users\Катя\.ssh\photogen_ci_recovery_20261129,
+ACL только владелец/SYSTEM. На VPS установлен только publickey сrestrict;
+fingerprint SHA256:42rSkTrqwhhcENUvNFPsJzviZh/jo0G+b079H6aAy2k.
+
+В workflow удалены неиспользуемые NEXT_PUBLIC_* GitHub inputs: isolatedbuild читает
+shared.env на VPS, требование обязательной Метрики было лишним. GitHub Variables
+для deployment теперь НЕ нужны. YAML/Bash и перечень трёх Secrets проверены PASS
+в предыдущем шаге; новый diff только удаляет эти inputs/проверки. diff-check PASS.
+
+В GitHub репозитория: Settings > Environments > production (создать, если нет),
+Deployment branches and tags: selectedmain. Environment secrets создать/обновить:
+- VPS_IP:141.133.201.64 (заменить старыйIP).
+- VPS_HOST_FINGERPRINT:SHA256:0dJVBaVcTqLeZ4cytdlw4tIorlOTBTztTJ09/wYz83o
+  (новый ED25519hostfingerprint, подтверждён через уже доверенный SSH).
+- VPS_SSH_KEY: содержимое НОВОГО privatefile photogen_ci_recovery_20261129,
+  НЕ .pub, не admin key и не старый photogen_github_actions.
+Для безопасного clipboard без вывода: Get-Content -Raw -LiteralPath
+"$env:USERPROFILE\.ssh\photogen_ci_recovery_20261129" | Set-Clipboard;
+вставить в Secret, сохранить, затем Set-Clipboard -Value "".
+ОдноимённыеEnvironmentSecrets заменить; существующие repo-level дубликаты и
+Variables не удалять без проверки других consumers — новый job использует
+Environment production. Supabase/S3/Replicate/CP/DB secrets в GitHub не добавлять.
+Настройки GitHub агент не менял. Если Environment недоступен из-за тарифа/прав,
+сообщить это, не менять visibility/тариф самостоятельно. Actions пока НЕ запускать:
+workflow/код ещё не push/merge, current не переключён. После сохранения сообщить
+только имена трёх Secrets, без значений. E2E уже PASS, polling/mockPayment OFF.
+
 ### Постоянный offline candidate, CI/CD и публичные шаблоны подготовлены
 
 Offlinecandidate дополнен ops/workflow из a123f2e и release-manifest.json0600

@@ -28,12 +28,9 @@ jobs:
         env:
           DEPLOY_SHA: ${{ github.sha }}
           RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
-          NEXT_PUBLIC_YANDEX_METRIKA_ID: ${{ vars.NEXT_PUBLIC_YANDEX_METRIKA_ID }}
         with:
-          envs: DEPLOY_SHA,RELEASE_ID,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SITE_URL,NEXT_PUBLIC_YANDEX_METRIKA_ID
+          # Build configuration is loaded from protected shared env on the VPS.
+          envs: DEPLOY_SHA,RELEASE_ID
           host: ${{ secrets.VPS_IP }}
           username: photogen
           key: ${{ secrets.VPS_SSH_KEY }}
@@ -153,10 +150,6 @@ jobs:
 
             : "${DEPLOY_SHA:?DEPLOY_SHA is required}"
             : "${RELEASE_ID:?RELEASE_ID is required}"
-            : "${NEXT_PUBLIC_SUPABASE_URL:?NEXT_PUBLIC_SUPABASE_URL is required}"
-            : "${NEXT_PUBLIC_SUPABASE_ANON_KEY:?NEXT_PUBLIC_SUPABASE_ANON_KEY is required}"
-            : "${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required}"
-            : "${NEXT_PUBLIC_YANDEX_METRIKA_ID:?NEXT_PUBLIC_YANDEX_METRIKA_ID is required}"
             test "$(id -un)" = photogen
             test -x "$PM2_BIN"
             test -d "$REPO_DIR/.git"
