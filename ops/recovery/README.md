@@ -2,6 +2,29 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Разбор полученного полного preflight JSON
+
+Все7 body_fingerprint действующей БД совпали с dump25.11 при RAW-byte извлечении
+тел функций через доверенный pg_restore18 --schema-only без восстановления/файловой
+копии схемы. Текстовый universal-newline режим сначала дал ложное отличие CRLF/LF;
+окончательное сравнение без нормализации совпало для всех7, изменения тел не выявлены.
+RPC delete_persona/delete_persona_photo/reorder_persona_photos проверяют auth.uid и
+user_id владельца ДО мутаций. auth.uid читает claims, set_updated_at меняет NEW,
+guard проверяет защищённые поля, persona_internal_write_on использует set_config
+с transaction-local=true. В изученных цепочках нет HTTP/S3/очередей/sequence calls.
+FK: persona_photos CASCADE транзакционен, photoshoots RESTRICT не каскадирует;
+custom_rules=0, sequence_defaults=[], RLS включён, authenticated без bypass/super.
+
+Остался узкий пробел: JSON содержит fingerprint тела, но не актуальные владельцы
+и proconfig/search_path функций. Они могут меняться без изменения тела. Новый
+foreign-mutations-function-settings-editor.sql читает ТОЛЬКО эти метаданные тех же7
+функций одним JSON; значения сторонних settings не выводятся, только имена.
+Запросить этот результат перед окончательным разрешением мутационного теста.
+Полный preflight повторять не требуется. Dashboard rollback-файл подготовлен как
+HOLD: все14 результатов в одном JSON, две стороны authenticated/claims, own-row
+контроль, assertions on, проверка7 fingerprints, таймауты и ROLLBACK. Структурные
+проверки PASS; SQL parser/runtime NOT RUN, production мутации не выполнялись.
+
 ### Завершение E2E новой регистрации и следующий SQL-этап
 
 SQL Editor показал владельцу только последний SELECT прежнего preflight:
