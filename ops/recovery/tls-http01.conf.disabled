@@ -1,0 +1,13 @@
+# FUTURE ONLY: install under http{} after approval to open port 80.
+# Requires DNS for both names to reach this VPS and /var/www/letsencrypt.
+server {
+    listen 80;
+    server_name photogenlab.ru www.photogenlab.ru;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        limit_except GET { deny all; }
+        try_files $uri =404;
+    }
+    location / { return 308 https://photogenlab.ru$request_uri; }
+}

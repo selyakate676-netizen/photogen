@@ -1,10 +1,150 @@
 # PhotoGen: первый запуск на новом VPS
 
+## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
+
+RC 9e65bb8 уже перезапущен сегодня на 120 минут; signup/confirm доступны, третий
+согласованный alias свободен. Повторного запуска, сборки и повторения пройденных
+live-тестов в этом этапе не было. Владелец применил Confirm signup template;
+сквозное подтверждение третьего аккаунта ещё не проверено. Светлая тема login:
+низкая контрастность — некритичный UX-дефект, не исправлялся.
+
+### Безопасность и SQL без pooler
+
+Открыть Supabase Dashboard > SQL Editor, роль postgres, вставить ВЕСЬ
+foreign-mutations-preflight-editor.sql. Он не содержит psql metacommands,
+выполняется в READ ONLY с ROLLBACK, читает только каталоги. Перед запуском не
+выделять отдельные строки. Предоставить все result sets: FK-каскады, policies,
+триггеры и флаги функций. Это не доказательство отсутствия side effects; dynamic
+SQL/внешние вызовы/неполные зависимости требуют точечного разбора. Не запускать
+rollback-тест, пока preflight не разобран и нет отдельного разрешения.
+
+foreign-mutations-rollback-editor.sql подготовлен как следующий отдельный этап:
+заменить два email placeholders только согласованными существующими тестовыми
+адресами. authenticated + реальные claims, assertions включены, контроль own-row,
+обе стороны, ROLLBACK. Сейчас НЕ ВЫПОЛНЕН. Сохранить старые и тестовые данные.
+
+TLS PostgreSQL: скачать Root Certificate через Database Settings > SSL Configuration.
+Не доверять CA, полученному только из непроверенного серверного handshake.
+verify-supabase-tls.sh проверяет цепочку и hostname без пароля; затем psql использовать
+sslmode=verify-full sslrootcert=/trusted/path/root.crt с параметрами из Connect.
+Непрохождение verify-full — STOP, не возвращаться к отключению проверки. Это не
+исправляет автоматически password authentication failed; SQL Editor обходит этот
+блокер без сброса пароля. Источник: https://supabase.com/docs/guides/database/psql
+
+### Одна контролируемая генерация — план, НЕ разрешение запуска
+
+NO-GO до сквозной регистрации/согласий, SQL-разбора, нового webhook signing secret
+и отдельного согласования бюджета. Использовать только новую тестовую персону с
+доступными синтетическими references; старые снимки не использовать. Заранее
+зафиксировать один photoshoot, модель, requested_images_count, стоимость и лимит
+времени. Одна фотосессия может запускать несколько predictions, это не «один API call».
+Отключить cron/автоповторы; разрешить только нужный тестовый маршрут/Server Action
+в отдельной закрытой сессии после согласования. Real token не добавлять в текущий
+бесплатный стенд. CloudPayments остаётся off, не обходить оплату изменением БД.
+
+Цепочка по коду: ownership/consents/references -> атомарный claim -> dispatch attempt
+-> Replicate prediction IDs -> проверенный webhook -> GET результата провайдера
+-> private PUT нового S3 -> idempotent record result -> точное число результатов
+-> signed GET/UI. Контроль успеха: ожидаемое число внутренних keys, completed,
+объекты существуют, signed read доступен только владельцу. При timeout/ambiguous
+не запускать второй prediction/повтор оплаты: сверить сохранённые IDs вручную.
+
+Webhook signing secret НЕ ротирован, endpoint не открыт, доставка в закрытый
+SSH-only стенд невозможна извне. /api/ai/status в generating в основном читает
+сохранённые results и не обеспечивает recovery всех output из Replicate.
+GeneratedPhotoshootsPoller только refresh UI. В adapter есть синхронный wait-path,
+но готового безопасного operator entrypoint для него нет. Поэтому polling fallback
+НЕ считать готовым; без нового webhook/отдельного согласования альтернативы платный
+тест не запускать. Никакие provider API в этом этапе не вызывались.
+
+### CloudPayments
+
+30 новых целевых тестов PASS (проверка HMAC Replicate и source-тесты платежей,
+worker, RUB recovery/refund). Они не выполняют production SQL и не доказывают
+актуальность функций БД или доступность merchant terminal. По коду: HMAC raw body
+проверяется до service-role RPC; process notification сверяет invoice/amount/currency,
+использует row locks/unique constraints; повтор Pay не должен дублировать обработку,
+Fail не отменяет успех. Pay webhook сам генерацию не запускает; отдельный worker
+берёт succeeded/queued, проверяет payment linkage, consents, refund gate и claim.
+Unknown dispatch не должен повторяться автоматически. Реальная конкурентность
+и идемпотентность БД остаются NOT RUN до SQL-теста.
+
+Ротация и merchant status заблокированы учебной платформой (90 дней/10 платежей,
+без кабинета). Не использовать прежние потенциально скомпрометированные credentials
+для открытия платежей. Нужен владелец/платформа: актуальность terminal, остаток
+лимита, доступ/ротация secret, сверка старого pending payment. checkout=off,
+payments/webhook/cron запрещены. Новые записи invoices/charges/refunds не создавались.
+
+### Инфраструктура, выпуск и откат
+
+Подготовлены photogen-build и ограниченный sudoers-ПРИМЕР. На VPS они НЕ установлены,
+прав пользователя photogen не меняли. Root-owned wrapper запускает npm build как
+photogen в systemd cgroup (PrivateNetwork, 1500M/1500M, TasksMax128, 20min,
+порог диска2ГиБ), без raw stdout/stderr. Workflow вручную gated, проверяет helper и
+самостоятельность зависимостей текущего релиза ДО cleanup. Wrapper требует отдельного
+одобрения root-owned установки и узкого разрешения sudo; без него Actions fail closed.
+Не выдавать photogen общий sudo и не запускать root-скрипт из app-writable каталога.
+
+Текущий RC использует bind mount node_modules старого c3bafad-релиза. Перед постоянным
+переключением нужен самостоятельный node_modules из неизменённого lock-файла в
+новом релизе. Пока этого нет — НЕ применять cleanup старых релизов. Достаточность
+диска пересчитать перед этим шагом; зависимости не копировались и не устанавливались.
+
+switch-release.sh подготовлен, НЕ запускался: explicit --approved-switch, проверка
+BUILD_ID/dependencies/env, atomic current, PM2 loopback, health /login; при ошибке
+возвращает предыдущую ссылку/процесс. При первом переключении без current четвёртый
+аргумент — явно выбранный старый rollback-релиз. Ни удаления релизов, ни DB rollback,
+ни открытия firewall, ни PM2 save этот скрипт не делает. Проверен только Bash syntax.
+
+Последовательность выпуска: готовность gates -> одобрение push/релиза -> собственные
+dependencies/ограниченная сборка -> закрытый smoke/сравнение BUILD_ID -> явное
+переключение с указанным rollback -> новый browser regression -> только потом отдельное
+разрешение public listeners/firewall. Оба релиза сохранить. Отзыв legacy Supabase keys
+только после подтверждения всех потребителей (включая browser/Actions) на новых keys.
+
+TLS renewal: предпочтительно после согласованного открытия порт80 обслуживать ТОЛЬКО
+ACME webroot через tls-http01.conf.disabled; остальные запросы перенаправлять на
+canonical HTTPS. Это не требует хранения DNS credentials. Затем согласованно:
+certbot reconfigure --cert-name photogenlab.ru --webroot -w /var/www/letsencrypt
+и root-owned deploy hook tls-renewed.sh, проверка renew --dry-run, certbot.timer.
+До открытия80 оставляем manual DNS-01; timer сам manual challenge не выполнит.
+Не устанавливать DNS plugin с широким API password как молчаливый обход ограничений.
+Срок текущего сертификата 25.02.2027; автоматизацию завершить заранее.
+Источник: https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates
+
+### Go / No-Go
+
+| Gate | Статус |
+|---|---|
+| RC build, закрытый HTTPS, профиль/logout первого аккаунта | PASS по выполненным тестам |
+| Новый Confirm signup template | Применён владельцем; E2E PENDING, P0 OPEN |
+| SQL Editor preflight и чужие мутации/RPC | Подготовлены, NOT RUN |
+| Старые медиа | Записи сохранены, guard/UI подготовлены; новые references проверены ранее |
+| Replicate token / S3 / Supabase API keys | Ранее проверены, не перепроверялись |
+| Webhook signing secret и внешняя доставка | BLOCKED |
+| Платная E2E генерация | NOT AUTHORIZED / NOT RUN |
+| CloudPayments / cron | DISABLED; live readiness не подтверждена |
+| Actions/helper, постоянный PM2, самостоятельные dependencies | PREPARED, NOT APPLIED |
+| TLS renewal | План и конфиг подготовлены, автоматизация NOT APPLIED |
+| Публичный запуск | NO-GO |
+
+Пакет владельцу по порядку: (1) одна браузерная регистрация третьего alias, GET landing
+без кнопки -> проверка статуса -> кнопка; (2) SQL Editor preflight results, отдельно
+одобрить rollback-тест после разбора; скачать официальный CA при возвращении к pooler;
+(3) ответы Replicate Support и учебной платформы по credentials/terminal; (4) одобрение
+узкой установки build helper/Actions credentials, постоянного релиза и затем отдельного
+контролируемого платного теста; (5) только после gates — public cutover и HTTP01 renewal.
+
 ## Актуальное состояние автономной подготовки — 28.11.2026
 
 Этот раздел имеет приоритет над историческими контрольными точками ниже.
 
 ### Дополнение: закрытая выкладка RC 9e65bb8
+
+Владелец подтвердил браузерный PASS первого тестового аккаунта на RC: вход,
+профиль, персона, фото, обновление страницы, logout без Ctrl+F5. Дополнительный
+некритичный UX-дефект: низкая контрастность текста карточки авторизации в светлой
+теме; отдельная задача после восстановления, стили сейчас не изменять.
 
 После отдельного согласования создан /srv/photogen/releases/rc-9e65bb8 из git archive
 точного коммита. Исходный c3bafad-релиз сохранён, current не переключался.

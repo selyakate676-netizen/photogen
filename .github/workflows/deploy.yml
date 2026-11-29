@@ -132,6 +132,10 @@ jobs:
             test -L "$CURRENT_LINK"
             previous_release=$(readlink -f -- "$CURRENT_LINK")
             test -d "$previous_release"
+            # Refuse transient RCs whose dependencies exist only inside a bind-mount namespace.
+            test -f "$previous_release/node_modules/next/dist/bin/next"
+            test -x /usr/local/sbin/photogen-build
+            sudo -n -l /usr/local/sbin/photogen-build "$RELEASE_DIR" >/dev/null
             mkdir -p "$RELEASES_DIR"
             assert_managed_release_dir "$previous_release"
             releases_before=$(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l)
@@ -158,7 +162,7 @@ jobs:
             ln -s "$PRODUCTION_ENV_FILE" .env.local
             npm ci --no-audit --no-fund
             rm -rf .next
-            npm run build
+            sudo -n /usr/local/sbin/photogen-build "$RELEASE_DIR"
             test -f .next/BUILD_ID
 
             if curl --fail --silent "http://127.0.0.1:$CANDIDATE_PORT/" >/dev/null 2>&1; then
