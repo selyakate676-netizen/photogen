@@ -55,6 +55,14 @@ jobs:
             cutover_started=0
             previous_release=""
 
+            start_current_loopback() {
+              /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin PM2_HOME="$PM2_HOME" \
+                "$PM2_BIN" start /usr/bin/node --name photogen --interpreter none \
+                --cwd "$CURRENT_LINK" --output /dev/null --error /dev/null -- \
+                --env-file="$PRODUCTION_ENV_FILE" \
+                "$CURRENT_LINK/node_modules/next/dist/bin/next" start --hostname 127.0.0.1 --port 3001
+            }
+
             atomic_switch_current() {
               target_release="$1"
               next_link="$DEPLOY_ROOT/.current.next"
@@ -108,7 +116,7 @@ jobs:
                 echo "Deploy failed after cutover; restoring previous release"
                 atomic_switch_current "$previous_release"
                 "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-                "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash --output /dev/null --error /dev/null
+                start_current_loopback
                 "$PM2_BIN" save
               fi
               if [ "$exit_code" -ne 0 ]; then
@@ -188,7 +196,7 @@ jobs:
             cutover_started=1
             atomic_switch_current "$RELEASE_DIR"
             "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-            "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash --output /dev/null --error /dev/null
+            start_current_loopback
             "$PM2_BIN" save
             production_ready=0
             for wait_attempt in $(seq 1 20); do

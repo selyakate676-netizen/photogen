@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepared only. Never run before explicit switching approval.
-set -euo pipefail
+set -Eeuo pipefail
 [[ ${1:-} == --approved-switch ]] || { echo 'Explicit switch approval required' >&2; exit 1; }
 [[ $EUID -eq 0 && ( $# -eq 3 || $# -eq 4 ) ]] || exit 1
 target=$(realpath -e -- "$2")
@@ -31,21 +31,30 @@ start_loopback() {
     --env-file=/srv/photogen/shared/.env.local \
     /srv/photogen/current/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001
 }
+healthy() {
+  for attempt in $(seq 1 30); do
+    if curl --fail --silent --max-time 3 http://127.0.0.1:3001/login >/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
 rollback() {
   trap - ERR INT TERM
   switch_link "$previous"
-  start_loopback
-  echo 'Previous release restored; inspect before any further action' >&2
+  if ! start_loopback; then
+    echo 'ROLLBACK_START_FAILED; keep public access closed' >&2
+    exit 1
+  fi
+  if healthy; then
+    echo 'Previous release restored and healthy; inspect before any further action' >&2
+  else
+    echo 'ROLLBACK_HEALTH_FAILED; keep public access closed' >&2
+  fi
   exit 1
 }
 trap rollback ERR INT TERM
 switch_link "$target"
 start_loopback
-ready=0
-for attempt in $(seq 1 30); do
-  if curl --fail --silent --max-time 3 http://127.0.0.1:3001/login >/dev/null; then ready=1; break; fi
-  sleep 1
-done
-test "$ready" -eq 1
+healthy
 trap - ERR INT TERM
 echo 'Release switched on loopback only; persistence and public access not enabled'
