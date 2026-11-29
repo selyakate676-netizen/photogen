@@ -2,6 +2,55 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Закрытый bootstrap PASS; единственный CI остановился до удалённых команд
+
+После отдельного разрешения current указывает на candidate-0647a6e-permanent,
+BUILD_ID2HwML93fOv5h6BSMY4MwX, appbuild0647a6e (не новый CI build). Originalc3bafad
+сnEdeSTma3HQ0BdooyEcIU сохранён дляfallback. Rootkit взят из approvedmaind29fc34,
+archiveSHA1340b5d8547302966ed1064304923307282eaac9b9900f2119eb588cb040d713.
+АрхивWindows содержалCRLF: до запуска root switch-script нормализованLF, hash
+666c55eda546417e38e4ece30bf21dd219ef7d20e084a13e4f6a76c0f655bbb4 совпал сgitshow.
+Mainblob switch/start-production имеетLF; это упаковка rootkit, не дефект main.
+
+PM2online/restarts0, loopback3001, secret-freejlist PASS. Штатный nginx.service
+активирован с /etc/nginx/conf.d/photogen-closed.conf и proxy.inc; stock default
+siteсlisten80/[::]:80 отключён сbackup в/root/photogen-bootstrap-d29fc34/
+nginx-before-bootstrap. ВсеTCP nginx/app listeners127.0.0.1; SSH unixsocket прежний
+0600admin. Старые временные app/nginx units остановлены. Главная/catalog/login200,
+ai/payments/webhook/mockPayment403. Реальный отдельный SSH tunnel + HTTPS/SNIlogin
+200 подтверждён; временный локальный туннель проверки закрыт. Его запуск требовал
+выхода изnetwork sandbox, TLS-проверки не отключались. У владельца прежний tunnel
+остаётсяприменимым. Production env/БД/cron/S3/payedгенерации не менялись.
+
+GitHub main=d29fc3494fc76bf34ec16458e6400effa0072129/manual-only source подтверждены,
+workflow включён; выполнен РОВНО1workflow_dispatch. Run46284879098:
+https://github.com/selyakate676-netizen/photogen/actions/runs/46284879098 — FAILURE,
+sshhostkeyfingerprint mismatch, ДО исполнения script/build/cutover. Никаких
+повторных dispatch не было. Current остался на проверенном bootstrapcandidate,
+поэтому дополнительное переключение rollback не требовалось. CI_SHA/BUILD_ID
+нового релиза не появились; mainНЕ считать развернутым черезCI.
+
+Исходники pinnedaction029f5b... используют drone-ssh1.7.3/easyssh1.5.0/xcrypto0.17,
+клиент предпочитает ECDSA256 доED25519. СерверпредлагаетECDSA256; fingerprint его
+publickey получен по уже доверенному adminSSH и отдельный CIkey login сstrict
+pin ECDSA прошёл (командаtrue, не deployment). Ранее предложенный ED25519print
+не соответствует этому порядку выбора. Следующий необходимый ручной шаг:
+GitHub Environment production > VPS_HOST_FINGERPRINT заменить на
+SHA256:5i2zXjUtEzQWmdyO02bxvGNMPKvqvN2bVFW5lZhB54o . Другие2Secrets не менять.
+Проверку hostkey не отключать/SSHserver не перенастраивать. Значение самогоGitHub
+Secret не читалось (APIне раскрывает), вывод сделан изошибки + точногоclientcode.
+Источники: https://raw.githubusercontent.com/appleboy/drone-ssh/v1.7.3/go.mod и
+https://raw.githubusercontent.com/golang/crypto/v0.17.0/ssh/common.go .
+ПОСЛЕ изменения требуется отдельное разрешение одного новогоCI запуска.
+
+Для сохранённого bootstrap: pm2save выполнен ПОСЛЕ secretguard, dump0600 проверен
+безsecretvalues; pm2-photogen.service enabled/Userphotogen/ExecStartresurrect,
+перезагрузка/повторныйresurrect не выполнялись. Это persistence конфигурации,
+не доказательство coldboot. Nginxenabled; закрытый socket chown/chmod0600 после
+старта закреплены в /etc/systemd/system/nginx.service.d/photogen-closed-socket.conf;
+при будущем отдельном PUBLIC cutover убрать этотclosed-only dropin, если новый
+конфиг перестанет создавать socket. Сейчасpublicports не открыты, PM2/Nginxhealthy.
+
 ### Согласованная интеграция через PR32 (без deployment)
 
 Владелец согласовал push/PR/merge; НЕ согласованы Enable workflow, CIdeploy иcurrent.
