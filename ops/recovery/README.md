@@ -4,6 +4,20 @@
 
 ### Завершение E2E новой регистрации и следующий SQL-этап
 
+SQL Editor показал владельцу только последний SELECT прежнего preflight:
+authenticated.rolsuper=false, rolbypassrls=false. Это НЕ подтверждение безопасности
+мутационного теста. Тот же foreign-mutations-preflight-editor.sql преобразован
+в один SELECT preflight_json с семью именованными массивами (пустые=[]):
+scoped_tables, foreign_keys, rls_policies, triggers, functions, sequence_defaults,
+authenticated_role. Семь исходных catalog queries сохранены без изменений;
+BEGIN REPEATABLE READ READ ONLY, statement_timeout30s, ROLLBACK сохранены.
+Структурные проверки PASS; новый файл в БД не выполнялся, SQL parser/runtime
+не проверены. Вставить ВЕСЬ обновлённый файл в SQL Editor postgres и скопировать/
+экспортировать целиком JSON-ячейку (не screenshot последнего поля).
+После получения JSON агент разбирает side-effect flags и зависимости в прежнем
+объёме; при недостаточности данных только точечное уточнение. Готовый Dashboard
+rollback-тест выдаётся лишь после подтверждения безопасности. Пока NOT AUTHORIZED.
+
 Третий тестовый аккаунт: владелец подтвердил успешный браузерный POST кнопки,
 вход и переход к согласиям. Последующая read-only проверка Admin API:
 email_confirmed_at заполнен, last_sign_in_at заполнен. Read-only REST:
