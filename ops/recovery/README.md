@@ -2,6 +2,42 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Однократное тестовое начисление и готовность указанного заказа
+
+По отдельному разрешению владельца выполнен ОДИН POST существующего credit_wallet:
+20crystals только account1 для8ad19dcb-ac3b-42dc-b30b-98117bf96c8a. UUID/email/order
+сверены, исходный баланс0. Idempotency key=recovery:test-credit:<orderUUID>:v1,
+reference_type=recovery_test, reference_id=orderUUID; metadata test=true,
+no_real_payment=true,purpose=recovery_polling_e2e,approved_crystals20. После RPC:
+баланс20, ровно1ledger credit, delta20/balance_after20. Другие аккаунты/денежные
+платежи/CP не затрагивались. Штатный credit_wallet использует транзакционные
+advisory+row locks и проверку idempotency; прямого UPDATE wallet не было.
+
+Точный order reference проверен HEAD в S3, объект непустой. Активна отдельная
+unit photogen-polling-0647a6e-armed (app наloopback3003), прежняя disarmed app
+остановлена; закрытый Nginx/SSHsocket сохранён. Target armed=true, maxCreates2,
+deadline600s. Через namespace read-only alias исходного env (тот же inode,
+НЕ копия файла) launcher берёт только существующий новый Replicate token в память,
+затем execve с clean env. Next загружает только filtered test.env через bind mask.
+Production env SHA до/после совпал. В startup env проверены exact user/order,
+наличие token и отсутствие CP/webhook/OpenAI credentials; mount-mask подтверждён.
+Alias /run/photogen-polling-token-source существует только в namespace unit,
+RuntimeDirectory0700. Никаких значений секретов в argv/systemd Environment/логах.
+
+Применён ранее проверенный Nginx exact UUID+mockPayment ID allowlist с660s timeout,
+nginx-t PASS и HUP. Другие paid/API/webhook/training/cron пути остались403; валидный
+payment POST агент НЕ отправлял. До reload сохранён отдельный closed config backup.
+Для диагностики после provider CREATE prediction-diagnostics.cjs сохраняет только
+exact order UUID + валидный provider ID в prediction-ids.log0600 (NOFOLLOW/fsync),
+до попытки записи ID в БД. General stdout/stderr не сохраняются. Synthetic logger
+test PASS, CJS syntax PASS. App-кандидат не пересобирался и current не менялся.
+
+ГОТОВ к однократному ручному нажатию кристаллической оплаты ЭТОГО заказа через
+SSH tunnel первым аккаунтом; refresh checkout для нового баланса. Это платный
+trigger на2predictions (ожидаемо$0.134), пользователь решает о запуске кнопкой.
+Не нажимать повторно/не вызыватьmvp-generate при задержке. Paid request NOT RUN
+агентом; после запуска следить за IDs/status/results и закрыть gate/armed unit.
+
 ### Точный заказ8ad19dcb-ac3b-42dc-b30b-98117bf96c8a — НЕ активирован
 
 Read-only проверки нового заказа: владелец account1, активная RECOVERY-TEST-1,
