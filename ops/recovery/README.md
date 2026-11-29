@@ -4,6 +4,20 @@
 
 ### Диагностика 403 подтверждения третьего аккаунта
 
+После отдельного согласования применён ТОЛЬКО policy /auth/confirm в закрытом
+Nginx: proxy_hide_header Referrer-Policy и add_header Referrer-Policy origin always.
+Backup на VPS: /home/photogen/recovery-rc-9e65bb8/nginx.conf.before-confirm-policy-20261129T095921997525Z.
+nginx -t PASS, graceful HUP только master текущей closed-unit. Сразу после HUP
+первое чтение ещё увидело прежний policy; последующая проверка после завершения
+reload подтвердила ровно один Referrer-Policy: origin, synthetic GET200, login200.
+Synthetic invalid POST: canonical400, null/foreign/absent403. Оба процесса active.
+Токены не использовались, пользователь не подтверждался, app не пересобирался.
+Policy origin исключает path/query из Referer по стандарту; фактический Referer
+последующего браузерного POST ещё не измерен. Повторить открытие ссылки письма
+(обновить документ, чтобы загрузить новый policy), затем нажать кнопку один раз.
+Коммит 4b4d523 ОБЯЗАТЕЛЬНО включить в итоговый production-релиз: runtime RC пока
+содержит старый route, исправление response header обеспечивается Nginx.
+
 Read-only Admin API: email третьего alias по-прежнему НЕ подтверждён.
 Безопасные POST с token_hash=invalid: canonical Origin ->400 upstream400;
 null/отсутствующий/чужой/www Origin ->403 upstream403. Следовательно этот отказ
