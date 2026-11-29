@@ -2,6 +2,27 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Согласованный повторный CI: GitHub host-key verification FAILED
+
+После обновления VPS_HOST_FINGERPRINT владельцем согласован РОВНО1повторный
+dispatch из main=d29fc3494fc76bf34ec16458e6400effa0072129. Run46291924528:
+https://github.com/selyakate676-netizen/photogen/actions/runs/46291924528 — FAILURE,
+exit128. VPSfingerprint/SSHauth теперь проходят; ошибка на Git-доступе:
+Host key verification failed при доступе кGitHub. Это проверка GitHub hostkey
+в контексте remote userphotogen, НЕ предыдущий VPS_HOST_FINGERPRINT mismatch.
+Причина конфигурации known_hosts/SSHcommand ещё не уточнялась; не выдавать это за
+отзыв deploykey или неподтверждённую смену ключа GitHub. Лог классифицирован в памяти,
+полный лог/секреты не выводились. Повторных dispatch/re-run не было.
+
+Current сохранён на /srv/photogen/releases/candidate-0647a6e-permanent, PM2online,
+closedHTTPS/login200. Cutover/newCIbuild не достигнуты, rollback-переключение не
+нужно: исправный bootstrap не менялся. Его BUILD_ID2HwML93fOv5h6BSMY4MwX и ранее
+проверенная persistence остаются bootstrap-состоянием, НЕ успешным CI release.
+Production env/publicports/платежи/webhook/cron/генерации не менялись. ЭтапCI/CD
+НЕ ЗАКРЫТ. Следующий отдельный шаг: точечно исправить проверку GitHub hostkey для
+fetch из CI-контекста photogen на основе официальных ключей, без отключения
+StrictHostKeyChecking; затем отдельное разрешение на ещё1CI. Сейчас остановка.
+
 ### Закрытый bootstrap PASS; единственный CI остановился до удалённых команд
 
 После отдельного разрешения current указывает на candidate-0647a6e-permanent,
