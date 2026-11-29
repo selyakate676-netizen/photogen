@@ -4,6 +4,12 @@
 
 ### Постоянный offline candidate, CI/CD и публичные шаблоны подготовлены
 
+Offlinecandidate дополнен ops/workflow из a123f2e и release-manifest.json0600
+с SHA256 ops-файлов. App/build остаётся0647a6e: diff src/public/package/Nextconfig
+между0647a6e иa123f2e пустой, поэтому повторная сборка не требовалась. Manifest
+явно разделяет application_build_commit и recovery_ops_commit; не выдавать этот
+артефакт за новую app-сборку. Только staging файлов, не deploy/start/promotion.
+
 Без запуска/переключения создан /srv/photogen/releases/candidate-0647a6e-permanent:
 app/build0647a6e и собственная копия уже проверенных dependencies. Манифесты и lock
 совпадают с original кромеCRLF/LF (значимых изменений нет). node_modules НЕ symlink,
