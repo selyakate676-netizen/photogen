@@ -34,7 +34,7 @@ export async function mockPayment(formData: FormData) {
   }
 
   if (payment.shouldStartGeneration) {
-    await startQueuedPhotoshootGeneration(photoshootId, user.id);
+    await startQueuedPhotoshootGeneration(photoshootId, user.id, 'mockPayment');
   }
 
   // Refresh the current generations list and return to its polling flow.

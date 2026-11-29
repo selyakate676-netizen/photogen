@@ -2,6 +2,36 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Recovery polling реализован (production по умолчанию без изменений)
+
+Этап чужих мутаций персон/фото ЗАКРЫТ:14/14 PASS по результату владельца; не повторять.
+Режим включается только RECOVERY_GENERATION_MODE=approved-polling-v1 и точными
+RECOVERY_GENERATION_USER_ID/RECOVERY_GENERATION_PHOTOSHOOT_ID (UUID). Только
+mockPayment может войти в recovery dispatch; API mvp-generate и worker не могут.
+До оплаты проверяются target и autumn-route/count2/non-RUB; дополнительно adapter
+запрещает уже заполненные generation_id/results и использует существующий DB claim.
+Отдельный runner обходит SDK полностью: максимум2 CREATE, каждый ровно1 fetch,
+никаких повторов429/5xx/transport/malformed. ID пишется в БД до GET/следующего CREATE,
+также диагностируется только ID. Deadline10мин, каждый callback/network30с,
+GET polling5с. Unknown/error сохраняет claim/известные IDs; никакого redispatch.
+Два результата скачиваются через существующий валидатор, сохраняются private S3,
+частичные result keys фиксируются существующим RPC, completed только при2keys.
+
+10 целевых mock-тестов PASS (первые7 не повторяли без необходимости): runner,
+SDK-free HTTP, bounded failures, persistence, actual adapter с fake DB/S3/sharp,
+реальный output parser/download с fake fetch, повторный completed без CREATE,
+prepayment guards и runtime guard. TypeScript --noEmit PASS; ESLint изменённых
+TS/теста 0errors, одно прежнее unused предупреждение adapter. Paid E2E NOT RUN.
+
+recovery-runtime-guard.cjs загружает Next env ПОСЛЕ bind-mask и проверяет forbidden
+credentials; default DISARMED запрещает Replicate token. polling-token-launch.py —
+будущий ручной запуск внутри systemd --pty mount namespace, UIDphotogen, exacttarget,
+строгий TTY + getpass; токен только в памяти, не argv/файле/systemd Environment.
+Его НЕ запускать до отдельного разрешения бюджета/генерации. Production env не менять.
+Перед оплачиваемой сессией нужен новый ID заказа и проверенный ID тестового владельца;
+без них runtime fails closed. Сначала закрытый DISARMED candidate, затем отдельно
+разрешённый restart с launcher/target и точным allowlist Next-Action mockPayment.
+
 ### Полученный результат14 checks и уточнение polling E2E
 
 Владелец передал rollback_test_json: checks14, authenticated, все14 PASS.
