@@ -2,6 +2,68 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### План безопасной интеграции и ПЕРВОГО CI — выполнение НЕ согласовано
+
+GitHub Environment production настроен владельцем: onlymain,3SSHSecrets,Variables
+пустые. Read-only ls-remote подтвердил main=c3bafad58c4e383928d6534374ec5eb47b2b6d0e;
+удалённой recovery/vps-kit пока нет. Main — предок recovery (25коммитов на момент
+проверки до данного изменения), конфликтов по графу не требуется разрешать заранее.
+Remote main deploy.yml всё ещё onpushmain. DB-tests запускается только вручную
+или на2старыхfeaturebranches, не наrecovery/main/PR; автоматически его не запускать.
+На VPS current ОТСУТСТВУЕТ; independentcandidate существует. Прямой CI сейчас
+закончится fail-closed до сборки из-за отсутствия current, это ожидаемый gate.
+
+Порядок после ОТДЕЛЬНОГО разрешения (сейчас не выполнять):
+1. Владелец GitHub Actions > Deploy to VPS > ... > Disable workflow. Проверить
+   queued/inprogress этого workflow и отменить их отдельно: disable не отменяет
+   уже начатые runs. Не менять Secrets/branchpolicy и не включать старыйworkflow.
+   Источник: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows
+2. Агент повторно сверяет только tipmain перед записью (если изменился — STOP и
+   точечное согласование), push recovery/vps-kit безforce, PR вmain, reviewdiff.
+   Обычный merge commit сохраняет историю проверенных fixes. Пока workflowdisabled,
+   merge не запускает старыйdeployment. Не полагаться только на[skipci]. После merge
+   проверить, что main содержит ИМЕННО workflow_dispatch-only + main/confirmgate,
+   Environmentproduction и текущие3Secretsreferences. Лишь затем Enable workflow,
+   пока НЕ Run workflow. Правило main само по себе не защищало старый onpushjob:
+   у старой версии нет Environment binding, поэтому отключение до merge необходимо.
+3. Агент под отдельным deploy/current разрешением устанавливает проверенный rootkit
+   в/root (не rootexec из app-writable source). Останавливает только временные test
+   процессы; сохраняет backups closedNginx, sharedenv symlink и оба rollbackартефакта.
+   Bootstrap current: switch-release.sh --approved-switch
+   /srv/photogen/releases/candidate-0647a6e-permanent 2HwML93fOv5h6BSMY4MwX
+   /srv/photogen/releases/initial-c3bafad58c4e383928d6534374ec5eb47b2b6d0e.
+   Rootkit предварительно сверить по согласованному commit/hash. Это первый closed
+   promotion сPM2loopback3001, НЕ публичный запуск. Helperinstalled не нужно ставить
+   повторно. До CI: healthlogin, PM2secretguard; persistence ещё не включать отдельно.
+4. Перенаправить только standaloneclosedNginx upstream на127.0.0.1:3001, сохранив
+   unixsocket0600 иTLS. ВсеServerActions/payments/ai/webhooks/cron закрыть, старый
+   recovery actionallowlist не переносить. nginx-t иclosed HTTPS smoke. На этом
+   этапе можно проверить вручную login/profile/photos без новых заказов/генераций.
+5. Только после успешного bootstrap Run workflow: branchmain,
+   confirm_production_deploy=true. Зафиксировать точный mergeSHA. Один запуск:
+   SSH CIkey -> newdetachedrelease -> npmci -> bounded PrivateNetworkbuild ->
+   candidate127.0.0.1:3002 smoke -> atomiccurrent -> PM2loopback3001 -> health +
+   secret-freejlist -> PM2save. Job35мин, явныйSSHcommandtimeout32мин (раньше default
+   action10мин был меньше build20мин). Порты/UFW/Nginxpublic/БД/cron job не меняет.
+   PM2save НЕ равен разрешению включать startupservice; это отдельное решение.
+6. В первом recovery CI старые релизы НЕ удалять: PRESERVE_RECOVERY_RELEASES=1
+   подавляет pre/postretention. Diskpreflight>=3GiB иbuildstop<2GiB остаются.
+   Удаление только собственного неуспешного newrelease после безопасного rollback,
+   existingreleases/bindsources сохраняются до отдельного разрешения retention.
+7. При failure до cutover current остаётся bootstrapcandidate; при failure после
+   cutover workflow возвращает bootstrapcandidate и проверяетhealth,save только
+   послеsecretguard. Rollbackfailed => STOP, не открывать доступ/не retry. Для
+   позднего browserregression rollback вручную тем жеrootkit к сохранённому
+   previousrelease. Заказы/S3/ledger rollback НЕ трогает. Сохранить CIlogs безсекретов,
+   SHA/BUILDID/PM2health иbrowserresult; публичный доступ по-прежнему отдельным gate.
+
+В этой подготовке не было push/merge/PRcreation/deploy/currentswitch. Только2новых
+локальных safeguards workflow (retentionfreeze, SSHtimeout). Новый mocktest freeze
+PASS, YAML/Bash/dispatch-only/envgate PASS; прежниеapp/SQL/generationтесты не повторялись.
+Примечание: существующий pinnedappleboyaction используетDocker НА GitHubrunner;
+на VPS/локальном компьютере Docker не нужен и не запускался. Запуск самого CI
+потребует явного согласования и этого runnerмеханизма; DBtestDocker не запускать.
+
 ### CI-доступ настроен; остались три GitHub Environment Secrets
 
 Helper /usr/local/sbin/photogen-build установленroot:root0755, sudoersroot0440,

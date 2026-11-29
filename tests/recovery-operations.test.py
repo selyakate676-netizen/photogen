@@ -202,6 +202,21 @@ git() { :; }
                 self.assertNotIn('cleanup', operations)
                 self.assertIn('manual recovery required', result.stdout)
 
+    def test_recovery_retention_never_enumerates_or_removes_existing_releases(self):
+        source = (REPO / '.github/workflows/deploy.yml').read_text()
+        shell = textwrap.dedent(source.split('          script: |\n', 1)[1])
+        body = shell.split('cleanup_releases_except() {', 1)[1].split('\n}\n', 1)[0]
+        script = '''set -euo pipefail
+PRESERVE_RECOVERY_RELEASES=1
+find() { echo UNEXPECTED_FIND >&2; return 1; }
+remove_release_dir() { echo UNEXPECTED_DELETE >&2; return 1; }
+git() { echo UNEXPECTED_GIT >&2; return 1; }
+cleanup_releases_except() {''' + body + '\n}\ncleanup_releases_except synthetic-current synthetic-rollback\n'
+        result = subprocess.run(['bash', '-c', script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('retention frozen', result.stdout)
+        self.assertEqual(result.stderr, '')
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
