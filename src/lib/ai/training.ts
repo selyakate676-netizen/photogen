@@ -2,6 +2,7 @@ import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { s3Client } from "@/lib/s3";
 import { createServiceRoleClient } from "@/utils/supabase/admin";
+import { requireAvailableReferences } from '@/lib/storage-availability';
 import { createClient } from "@/utils/supabase/server";
 import { getReplicateApiToken, getS3BucketName, getSiteUrl } from "@/lib/env";
 import { logReplicateWebhook } from "@/lib/replicate/webhook-security";
@@ -40,6 +41,7 @@ export async function startTrainingForPhotoshoot(photoshootId: string) {
   }
 
   const serviceClient = createServiceRoleClient();
+  await requireAvailableReferences(photoshoot.images ?? []);
 
   if (!photoshoot.images || photoshoot.images.length === 0) {
     throw new Error("Нет изображений для обучения");

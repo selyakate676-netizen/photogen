@@ -1,8 +1,14 @@
 name: Deploy to VPS
 
 on:
-  push:
-    branches: ["main"]
+  # Recovery: never deploy implicitly when the prepared release is pushed.
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: 'Explicitly authorize production deployment after recovery gates pass'
+        required: true
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -12,24 +18,24 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production_deploy == true
+    environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Deploy immutable release via SSH
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         env:
           DEPLOY_SHA: ${{ github.sha }}
           RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
-          NEXT_PUBLIC_YANDEX_METRIKA_ID: ${{ vars.NEXT_PUBLIC_YANDEX_METRIKA_ID }}
         with:
-          envs: DEPLOY_SHA,RELEASE_ID,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SITE_URL,NEXT_PUBLIC_YANDEX_METRIKA_ID
+          # Build configuration is loaded from protected shared env on the VPS.
+          envs: DEPLOY_SHA,RELEASE_ID
           host: ${{ secrets.VPS_IP }}
           username: photogen
           key: ${{ secrets.VPS_SSH_KEY }}
           fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
+          command_timeout: 32m
           script: |
             set -euo pipefail
             readonly DEPLOY_ROOT=/srv/photogen
@@ -42,11 +48,36 @@ jobs:
             readonly PM2_BIN=/usr/bin/pm2
             readonly PM2_HOME=/home/photogen/.pm2
             readonly CANDIDATE_PORT=3002
-            readonly MIN_FREE_KB=2097152
+            readonly MIN_FREE_KB=3145728
+            # Preserve recovery artifacts/bind sources until retention is separately approved.
+            readonly PRESERVE_RECOVERY_RELEASES=1
             export PM2_HOME
             candidate_pid=""
             cutover_started=0
             previous_release=""
+
+            start_current_loopback() {
+              /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin PM2_HOME="$PM2_HOME" RECOVERY_GENERATION_MODE= \
+                "$PM2_BIN" start /usr/bin/node --name photogen --interpreter none \
+                --max-restarts 3 --restart-delay 5000 \
+                --cwd "$CURRENT_LINK" --output /dev/null --error /dev/null -- \
+                --env-file="$PRODUCTION_ENV_FILE" \
+                "$CURRENT_LINK/node_modules/next/dist/bin/next" start --hostname 127.0.0.1 --port 3001
+            }
+
+            assert_pm2_clean() {
+              "$PM2_BIN" jlist | /usr/bin/node "$RELEASE_DIR/ops/recovery/verify-pm2-state.cjs"
+            }
+
+            wait_for_login() {
+              for wait_attempt in $(seq 1 20); do
+                if curl --fail --silent --connect-timeout 2 --max-time 3 "http://127.0.0.1:$1/login" >/dev/null; then
+                  return 0
+                fi
+                sleep 1
+              done
+              return 1
+            }
 
             atomic_switch_current() {
               target_release="$1"
@@ -80,6 +111,10 @@ jobs:
             }
 
             cleanup_releases_except() {
+              if [ "$PRESERVE_RECOVERY_RELEASES" = 1 ]; then
+                echo "Recovery retention frozen; no existing releases removed"
+                return 0
+              fi
               keep_current="$1"
               keep_rollback="${2:-}"
               while IFS= read -r -d '' release_dir; do
@@ -99,10 +134,18 @@ jobs:
               fi
               if [ "$exit_code" -ne 0 ] && [ "$cutover_started" -eq 1 ] && [ -n "$previous_release" ]; then
                 echo "Deploy failed after cutover; restoring previous release"
-                atomic_switch_current "$previous_release"
+                if ! atomic_switch_current "$previous_release"; then
+                  echo "ROLLBACK_LINK_FAILED; manual recovery required"
+                  exit "$exit_code"
+                fi
                 "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-                "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash
-                "$PM2_BIN" save
+                if start_current_loopback && wait_for_login 3001 && assert_pm2_clean; then
+                  "$PM2_BIN" save
+                  echo "ROLLBACK_HEALTHY"
+                else
+                  echo "ROLLBACK_UNHEALTHY; manual recovery required"
+                  exit "$exit_code"
+                fi
               fi
               if [ "$exit_code" -ne 0 ]; then
                 remove_release_dir "$RELEASE_DIR" 2>/dev/null || true
@@ -114,10 +157,6 @@ jobs:
 
             : "${DEPLOY_SHA:?DEPLOY_SHA is required}"
             : "${RELEASE_ID:?RELEASE_ID is required}"
-            : "${NEXT_PUBLIC_SUPABASE_URL:?NEXT_PUBLIC_SUPABASE_URL is required}"
-            : "${NEXT_PUBLIC_SUPABASE_ANON_KEY:?NEXT_PUBLIC_SUPABASE_ANON_KEY is required}"
-            : "${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required}"
-            : "${NEXT_PUBLIC_YANDEX_METRIKA_ID:?NEXT_PUBLIC_YANDEX_METRIKA_ID is required}"
             test "$(id -un)" = photogen
             test -x "$PM2_BIN"
             test -d "$REPO_DIR/.git"
@@ -125,6 +164,15 @@ jobs:
             test -L "$CURRENT_LINK"
             previous_release=$(readlink -f -- "$CURRENT_LINK")
             test -d "$previous_release"
+            # Refuse transient RCs whose dependencies exist only inside a bind-mount namespace.
+            test -f "$previous_release/node_modules/next/dist/bin/next"
+            test ! -L "$previous_release/node_modules"
+            case "$(readlink -f "$previous_release/node_modules/next/dist/bin/next")" in
+              "$previous_release/node_modules/"*) ;;
+              *) echo "Current dependencies must be self-contained"; exit 1 ;;
+            esac
+            test -x /usr/local/sbin/photogen-build
+            sudo -n -l /usr/local/sbin/photogen-build "$RELEASE_DIR" >/dev/null
             mkdir -p "$RELEASES_DIR"
             assert_managed_release_dir "$previous_release"
             releases_before=$(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l)
@@ -151,19 +199,20 @@ jobs:
             ln -s "$PRODUCTION_ENV_FILE" .env.local
             npm ci --no-audit --no-fund
             rm -rf .next
-            npm run build
+            sudo -n /usr/local/sbin/photogen-build "$RELEASE_DIR"
             test -f .next/BUILD_ID
 
-            if curl --fail --silent "http://127.0.0.1:$CANDIDATE_PORT/" >/dev/null 2>&1; then
+            if curl --silent --connect-timeout 2 --max-time 3 "http://127.0.0.1:$CANDIDATE_PORT/" >/dev/null 2>&1; then
               echo "Candidate port $CANDIDATE_PORT is already in use"
               exit 1
             fi
-            PORT="$CANDIDATE_PORT" /usr/bin/bash "$RELEASE_DIR/scripts/start-production.sh" >"$DEPLOY_ROOT/candidate.log" 2>&1 &
+            /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 RECOVERY_GENERATION_MODE= \
+              PORT="$CANDIDATE_PORT" /usr/bin/bash "$RELEASE_DIR/scripts/start-production.sh" >/dev/null 2>&1 &
             candidate_pid=$!
             candidate_ready=0
             for wait_attempt in $(seq 1 20); do
               kill -0 "$candidate_pid" 2>/dev/null || { echo "Candidate exited before smoke passed"; exit 1; }
-              if curl --fail --silent --show-error "http://127.0.0.1:$CANDIDATE_PORT/" >/dev/null; then
+              if curl --fail --silent --connect-timeout 2 --max-time 3 "http://127.0.0.1:$CANDIDATE_PORT/login" >/dev/null; then
                 candidate_ready=1
                 break
               fi
@@ -177,18 +226,11 @@ jobs:
             cutover_started=1
             atomic_switch_current "$RELEASE_DIR"
             "$PM2_BIN" delete photogen >/dev/null 2>&1 || true
-            "$PM2_BIN" start "$CURRENT_LINK/scripts/start-production.sh" --name photogen --interpreter /usr/bin/bash
-            "$PM2_BIN" save
-            production_ready=0
-            for wait_attempt in $(seq 1 20); do
-              if curl --fail --silent --show-error http://127.0.0.1:3001/ >/dev/null; then
-                production_ready=1
-                break
-              fi
-              sleep 1
-            done
-            test "$production_ready" -eq 1
+            start_current_loopback
+            wait_for_login 3001
             "$PM2_BIN" describe photogen >/dev/null
+            assert_pm2_clean
+            "$PM2_BIN" save
             cutover_started=0
             cleanup_releases_except "$RELEASE_DIR" "$previous_release"
             releases_after=$(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l)

@@ -1,7 +1,9 @@
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { requireAvailableReferences } from '@/lib/storage-availability';
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import Replicate from "replicate";
 import sharp from "sharp";
+import { recoveryPollingTarget, requireRecoveryTarget, runRecoveryPolling } from '@/lib/ai/recovery-polling';
 
 import {
   getAiGenerationModel,
@@ -568,6 +570,7 @@ interface MvpGenerationOptions {
   referenceCount?: number;
   waitForCompletion?: boolean;
   userId?: string;
+  recoveryPolling?: boolean;
 }
 
 interface MvpGenerationResult {
@@ -595,15 +598,20 @@ async function createIdentityReferenceCrop(
   photoshootId: string,
   key: string,
   index: number,
+  signal?: AbortSignal,
 ): Promise<IdentityReferenceCrop> {
   const object = await s3Client.send(
     new GetObjectCommand({
       Bucket: getS3BucketName(),
       Key: key,
     }),
+    { abortSignal: signal },
   );
 
-  const sourceBuffer = await streamToBuffer(object.Body);
+  const sourceBuffer = signal && object.Body && 'transformToByteArray' in object.Body
+    ? Buffer.from(await object.Body.transformToByteArray())
+    : await streamToBuffer(object.Body);
+  signal?.throwIfAborted();
   const { data: cropBuffer, info } = await sharp(sourceBuffer)
     .rotate()
     .resize(768, 896, { fit: "cover", position: "north" })
@@ -620,6 +628,7 @@ async function createIdentityReferenceCrop(
       ContentType: "image/jpeg",
       ACL: "private",
     }),
+    { abortSignal: signal },
   );
 
   return { key: cropKey, width: info.width, height: info.height };
@@ -1587,6 +1596,9 @@ export async function startMvpGenerationForPhotoshoot(
   photoshootId: string,
   options: MvpGenerationOptions = {},
 ): Promise<MvpGenerationResult> {
+  const recovery = recoveryPollingTarget();
+  if (recovery && !options.recoveryPolling) throw new Error('RECOVERY_ENTRYPOINT_BLOCKED');
+  if (options.recoveryPolling) requireRecoveryTarget(options.userId ?? '', photoshootId);
   const sessionClient = await createClient();
   const userId = options.userId;
   const {
@@ -1629,6 +1641,62 @@ export async function startMvpGenerationForPhotoshoot(
   }
 
   const serviceClient = createServiceRoleClient();
+  if (options.recoveryPolling) {
+    if (photoshoot.style_id !== 'autumn-route' || photoshoot.requested_images_count !== 2
+      || photoshoot.payment_source === 'rub' || photoshoot.generation_id || photoshoot.result_images?.length)
+      throw new Error('RECOVERY_ORDER_NOT_ELIGIBLE');
+    return runRecoveryPolling(getReplicateApiToken(), {
+      claim: async signal => {
+        const { data, error } = await serviceClient.rpc('claim_photoshoot_generation', {
+          p_photoshoot_id: photoshoot.id,
+        }).abortSignal(signal);
+        if (error) throw new Error('RECOVERY_CLAIM_ERROR');
+        return data === true;
+      },
+      prepare: async signal => {
+        await requireAvailableReferences(personaReferenceKeys);
+        await requireCurrentConsents(serviceClient, photoshoot.user_id, REQUIRED_ORDER_CONSENTS);
+        signal.throwIfAborted();
+        const keys = selectPersonaReferenceKeys(personaReferenceKeys, 1);
+        const refs: string[] = [];
+        for (const [i, key] of keys.entries()) {
+          const crop = await createIdentityReferenceCrop(photoshoot.id, key, i + 1, signal);
+          refs.push(await createSignedReadUrl(crop.key));
+        }
+        const plan = createGenerationPlan(2, getHeroScenePackagesForPhotoshoot(photoshoot));
+        return plan.map(item => buildReplicateImageInput(NANO_BANANA_2_MODEL_ID, item.scenePackage as string, refs));
+      },
+      recordPrediction: async (ids, signal) => {
+        const { data, error } = await serviceClient.from('photoshoots')
+          .update({ generation_id: ids.join(',') }).eq('id', photoshoot.id)
+          .eq('user_id', ownerId).eq('status', 'generating').select('id').abortSignal(signal);
+        if (error || data?.length !== 1) throw new Error('RECOVERY_PREDICTION_PERSISTENCE');
+      },
+      diagnosticId: id => console.info('[recovery-prediction]', photoshoot.id, id),
+      saveResult: async (output, index, signal) => {
+        const urls = normalizeReplicateOutputUrls(output);
+        if (urls.length !== 1) throw new Error('RECOVERY_INVALID_OUTPUT');
+        const { buffer, contentType } = await downloadReplicateImage(urls[0],
+          url => fetch(url, { signal, redirect: 'error' }));
+        const key = `photoshoots/generations/${photoshoot.id}/recovery/result_${index}.jpg`;
+        await s3Client.send(new PutObjectCommand({ Bucket: getS3BucketName(), Key: key,
+          Body: buffer, ContentType: contentType, ACL: 'private' }), { abortSignal: signal });
+        const { error } = await serviceClient.rpc('record_photoshoot_result_images', {
+          p_photoshoot_id: photoshoot.id, p_result_images: [key],
+        }).abortSignal(signal);
+        if (error) throw new Error('RECOVERY_RESULT_PERSISTENCE');
+        return key;
+      },
+      complete: async (keys, signal) => {
+        if (!isExactInternalGenerationResultSet(photoshoot.id, keys, 2)) throw new Error('RECOVERY_RESULT_COUNT');
+        const { error } = await serviceClient.rpc('finish_photoshoot_generation', {
+          p_photoshoot_id: photoshoot.id, p_succeeded: true, p_safe_error: null,
+        }).abortSignal(signal);
+        if (error) throw new Error('RECOVERY_FINISH_ERROR');
+      },
+    });
+  }
+  await requireAvailableReferences(personaReferenceKeys);
   await requireCurrentConsents(serviceClient, photoshoot.user_id, REQUIRED_ORDER_CONSENTS);
   logGenerationEvent("info", "generation_claim_started", "claim", photoshoot.id);
   const claimed = await claimPhotoshootGeneration(serviceClient, photoshoot.id);

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# FUTURE root-owned /usr/local/sbin/photogen-build, mode 0755. Never run from app-writable path as root.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $EUID -eq 0 && $# -eq 1 ]] || exit 1
+release=$(realpath -e -- "$1")
+[[ "$release" == "$1" && $(dirname -- "$release") == /srv/photogen/releases ]] || exit 1
+test -f "$release/package-lock.json"
+test -f "$release/node_modules/next/dist/bin/next"
+test ! -e "$release/.next/BUILD_ID"
+test "$(readlink -f "$release/.env.local")" = /srv/photogen/shared/.env.local
+test "$(df -Pk /srv/photogen | awk 'NR==2{print $4}')" -ge 3145728
+unit="photogen-bounded-build-$(date +%s)-$$"
+cleanup() { systemctl stop "$unit" >/dev/null 2>&1 || true; systemctl reset-failed "$unit" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+systemd-run --quiet --unit="$unit" --uid=photogen --working-directory="$release" \
+  -p PrivateNetwork=yes -p MemoryMax=1500M -p MemorySwapMax=1500M -p TasksMax=128 \
+  -p RuntimeMaxSec=1200 -p KillMode=control-group -p RemainAfterExit=yes \
+  -p StandardOutput=null -p StandardError=null \
+  /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 /usr/bin/npm run build
+while true; do
+  free_kb=$(df -Pk /srv/photogen | awk 'NR==2{print $4}')
+  if [[ "$free_kb" -lt 2097152 ]]; then echo 'BUILD_DISK_LIMIT' >&2; exit 1; fi
+  case $(systemctl show "$unit" -p SubState --value) in exited|failed|dead) break;; esac
+  sleep 5
+done
+test "$(systemctl show "$unit" -p Result --value)" = success
+test "$(systemctl show "$unit" -p ExecMainStatus --value)" = 0
+test -f "$release/.next/BUILD_ID"
+echo 'BOUNDED_BUILD_PASS'

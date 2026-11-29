@@ -23,6 +23,19 @@ export async function authenticatedDb() {
   return { db: client as any, user };
 }
 
+export async function ownsPersona(db: any, personaId: string, userId: string) {
+  const { data, error } = await db.from('personas').select('id')
+    .eq('id', personaId).eq('user_id', userId).single();
+  return !error && Boolean(data);
+}
+
+export async function ownsPersonaPhoto(db: any, personaId: string, photoId: string, userId: string) {
+  if (!await ownsPersona(db, personaId, userId)) return false;
+  const { data, error } = await db.from('persona_photos').select('id')
+    .eq('id', photoId).eq('persona_id', personaId).single();
+  return !error && Boolean(data);
+}
+
 export function jsonError(error: unknown, fallback = "Request failed") {
   const value = error as { code?: string; message?: string } | null;
   const message = value?.message ?? fallback;

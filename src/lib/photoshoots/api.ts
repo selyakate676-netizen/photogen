@@ -4,6 +4,7 @@ import { getOptionalEnv, getS3BucketName } from "@/lib/env";
 import { getPhotoPackForHistory } from "@/lib/photoPacks";
 import { SAFE_GENERATION_ERROR } from "@/lib/photoshoots/status";
 import { s3Client } from "@/lib/s3";
+import { privateObjectAvailable } from '@/lib/storage-availability';
 import type { Json, Photoshoot } from "@/types/database";
 
 export const PHOTOSHOOT_HISTORY_SELECT = [
@@ -85,7 +86,9 @@ export async function resultImageUrls(photoshootId: string, values: string[]): P
   return Promise.all(values.map(async (value) => {
     const result = storedResult(photoshootId, value);
     if (!result) return null;
-    if (result.external) return result.external;
+    // Old provider URLs are not durable storage; never present them as recovered media.
+    if (result.external) return null;
+    if (!await privateObjectAvailable(result.key as string)) return null;
     return getSignedUrl(
       s3Client,
       new GetObjectCommand({ Bucket: getS3BucketName(), Key: result.key as string }),

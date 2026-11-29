@@ -6,6 +6,7 @@ import { getS3BucketName } from "@/lib/env";
 import { authenticatedDb, jsonError, photoJson, PHOTO_SELECT, UUID_RE } from "@/lib/personas/api";
 import { s3Client } from "@/lib/s3";
 import { ImageUploadValidationError, validateImageUpload } from "@/lib/uploads/image";
+import { privateObjectAvailable } from '@/lib/storage-availability';
 
 type PersonaRouteContext = { params: Promise<{ personaId: string }> };
 
@@ -25,13 +26,15 @@ export async function GET(_request: Request, { params }: PersonaRouteContext) {
   }
   if (error) return jsonError(error);
   try {
-    const photos = await Promise.all(data.map(async (row: { storage_path: string }) => ({
-      ...photoJson(row),
-      url: await getSignedUrl(s3Client, new GetObjectCommand({
+    const photos = await Promise.all(data.map(async (row: { storage_path: string }) => {
+      const available = await privateObjectAvailable(row.storage_path);
+      return {
+      ...photoJson(row), available,
+      url: available ? await getSignedUrl(s3Client, new GetObjectCommand({
         Bucket: getS3BucketName(),
         Key: row.storage_path,
-      }), { expiresIn: 300 }),
-    })));
+      }), { expiresIn: 300 }) : null,
+    }; }));
     return NextResponse.json({ photos }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (signingError) {
     return jsonError(signingError, "Could not load photos");

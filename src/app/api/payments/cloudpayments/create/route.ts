@@ -5,6 +5,7 @@ import { createServiceRoleClient } from "@/utils/supabase/admin";
 import { createClient } from "@/utils/supabase/server";
 import { REQUIRED_ORDER_CONSENTS } from "@/lib/legal/consents";
 import { requireCurrentConsents } from "@/lib/legal/server";
+import { requireAvailableReferences, snapshotReferenceKeys } from '@/lib/storage-availability';
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -23,12 +24,18 @@ export async function POST(request: Request) {
   }
   const { data: photoshoot, error: photoshootError } = await supabase
     .from("photoshoots")
-    .select("id")
+    .select("id,persona_snapshot")
     .eq("id", payload.photoshootId)
     .eq("user_id", user.id)
     .single();
   if (photoshootError || !photoshoot) {
     return NextResponse.json({ error: "PHOTOSHOOT_NOT_FOUND" }, { status: 404 });
+  }
+  try {
+    await requireAvailableReferences(snapshotReferenceKeys(photoshoot.persona_snapshot));
+  } catch (error) {
+    const unavailable = error instanceof Error && error.message === 'STORAGE_CHECK_UNAVAILABLE';
+    return NextResponse.json({ error: unavailable ? 'STORAGE_CHECK_UNAVAILABLE' : 'REFERENCE_MEDIA_UNAVAILABLE' }, { status: unavailable ? 503 : 409 });
   }
   const serviceClient = createServiceRoleClient();
   const { data, error } = await serviceClient.rpc("create_cloudpayments_payment", {

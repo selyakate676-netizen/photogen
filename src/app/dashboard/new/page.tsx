@@ -70,7 +70,7 @@ export default function NewPhotoshootPage() {
           });
           if (!photoResponse.ok) throw new Error('PERSONA_PHOTOS_LOAD_FAILED');
           const photoPayload = await photoResponse.json() as { photos?: PersonaPhoto[] };
-          return { ...persona, photos: photoPayload.photos ?? [] };
+          return { ...persona, photos: (photoPayload.photos ?? []).filter((photo) => Boolean(photo.url)) };
         }));
 
         const readyPersonas = withPhotos.filter((persona) => persona.photos.length > 0);
