@@ -2,6 +2,32 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Точный заказ8ad19dcb-ac3b-42dc-b30b-98117bf96c8a — НЕ активирован
+
+Read-only проверки нового заказа: владелец account1, активная RECOVERY-TEST-1,
+единственный snapshot reference совпадает с её photo row; packautumn-route,
+requested_images_count2, package_snapshot.price_crystals20, statusawaiting_payment,
+payment_source/payment_id/generation_id null, результатов0. Все4consents версии
+2026-10-15 есть. Баланс кошелька0: BLOCKED_INSUFFICIENT_CRYSTALS, кнопку не нажимать.
+Для personas использована временная user-session (service_role403 ожидаем);
+после чтений выполнен logout scope=local только этой новой сессии, успешно.
+Пароль/токены в вывод/файлы не записывались. Бизнес-данные не изменялись.
+
+На VPS подготовлены0600photogen файлы в /home/photogen/recovery-polling-0647a6e:
+target.json (только IDs/лимиты/armed=false, без ключей),
+paid-proxy.inc.disabled (timeout660s только будущему точному payment location),
+nginx.paid-proposed.conf.disabled (точный UUID+build-specific mockPayment ID).
+nginx-t предложенного конфига PASS; НЕ применялся. Активный POST этого заказа
+с mockPayment ID всё ещё403, paid credentials отсутствуют, production env неизменён.
+Лимиты runner остаются max2CREATE (безSDK и retry), deadline600s/network30s,
+сохранение IDs до polling; пройденные тесты не повторялись.
+
+До активации нужен отдельно согласованный источник20кристаллов: нельзя молча
+пополнять wallet SQL, менять payment/status или включать CloudPayments. После
+решения баланса и разрешения единственного paid-test — скрытый ввод нового token
+в launcher и применение только уже проверенного exact-target конфига. До этого
+режим DISARMED. Повторно создавать заказ не требуется.
+
 ### Закрытый polling candidate 0647a6e — DISARMED
 
 Кандидат /srv/photogen/releases/rc-polling-0647a6e собран ОДИН раз из archive0647a6e:
