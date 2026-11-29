@@ -2,6 +2,56 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Закрытый polling candidate 0647a6e — DISARMED
+
+Кандидат /srv/photogen/releases/rc-polling-0647a6e собран ОДИН раз из archive0647a6e:
+61с, exit0/Resultsuccess, MemoryPeak1500MiB, SwapPeak164048896bytes (~156MiB),
+BUILD_ID=2HwML93fOv5h6BSMY4MwX. PrivateNetwork=yes при сборке,1500M/1500M,
+Tasks128,20мин, disk-stop<2GiB. Свободно7309212KiB (~6.97GiB); .next120760KiB,
+остальные файлы60172KiB (итого~176.7MiB без shared bind dependencies).
+Содержимое547 archived files совпало; tar --compare сначала сообщил разницу
+UID/GID/mode из-за извлечения app-пользователем, поэтому сравнение содержимого
+выполнено отдельно через SHA256, несовпадений0. В35client files точных/URL-encoded
+server secrets не найдено (не полный анализ всех преобразований секретов).
+
+После истечения старой сессии запущены120мин units photogen-polling-0647a6e-app
+и photogen-polling-0647a6e-nginx. Старый rc9e65bb8/original/dependencies сохранены,
+current не менялся. App127.0.0.1:3003, Nginxloopback8445 + прежний unix socket
+/home/photogen-admin/photogen-functional.sock0600admin. Конфиг/логи отдельно:
+/home/photogen/recovery-polling-0647a6e. Masked env inode и cwd проверены,
+startup preloader guard подключён; Replicate token/режим НЕ переданы.
+Login200; anonymous dashboard/new307. nginx-t PASS (для длинного exact-action
+ключа map_hash_bucket_size128). Единственный разрешённый Server Action сейчас
+createPhotoshoot на POST /dashboard/new, ID4095ca0387d4c7e247a6745a6f4ed0bcd05c953731.
+mockPayment ID40dc46d6b17c35c29ad024cb9874840410757e49eb ЗАПРЕЩЁН. Неверный action,
+mvp-generate/webhooks/payments и mockPayment дали403 upstream=-. Анонимная
+проверка allowed create action дала307 без authenticated мутаций.
+
+Итого10целевых mock-tests PASS; TypeScript PASS; lint0errors/1прежнийwarning;
+Python launcher ast и Node guard syntax PASS. DB/S3/provider в integration tests
+подменены; реальная платная цепочка по-прежнему NOT RUN.
+
+Следующее действие владельца без платных вызовов: через прежний SSH tunnel войти
+account1, открыть https://photogenlab.ru/dashboard/new?style=autumn-route&payment=crystals,
+выбрать RECOVERY-TEST-1, вручную принять generation consent, создать ОДИН заказ.
+На странице оплаты ОСТАНОВИТЬСЯ, сообщить только UUID заказа (не cookies/URLtokens).
+Создание заказа/consent агентом не выполнялось. После этого агент read-only проверит
+target/баланс20crystals/refs и подготовит точное scope перед единичным разрешением.
+Отдельно требуется подтверждение бюджета20crystals и ожидаемых$0.134 Replicate.
+
+Только ПОСЛЕ разрешения paid-test: остановить disarmed app, оставить closed Nginx;
+запустить новый app systemd --pty UIDphotogen cwdэтотrelease с прежними memory/task
+ограничениями, RuntimeMaxSec1200, BindReadOnlyPaths original/node_modules и
+filtered test.env:/srv/photogen/shared/.env.local. Exec /usr/bin/python3
+ops/recovery/polling-token-launch.py --approve-one-order --user-id <verifiedUUID>
+--photoshoot-id <verifiedOrderUUID>. Токен скрыто ввести в PTY, нигде не сохранять.
+Проверить guard/target и безопасные отказы, затем точечно разрешить только POST
+/dashboard/pay/<этотUUID> с указанным mockPayment action; proxy_read_timeout660s
+только этой location, default блокировки не менять. Не открывать api/mvp-generate,
+webhook/cron/training. Нажать кристаллы ОДИН раз; это единственный paid dispatch.
+После завершения/timeout закрыть action, остановить armed app, очистить token
+завершением процесса; IDs/частичные результаты сохранить, не retry/refund/delete.
+
 ### Recovery polling реализован (production по умолчанию без изменений)
 
 Этап чужих мутаций персон/фото ЗАКРЫТ:14/14 PASS по результату владельца; не повторять.
