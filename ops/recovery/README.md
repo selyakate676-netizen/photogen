@@ -2,6 +2,20 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Согласованная интеграция через PR32 (без deployment)
+
+Владелец согласовал push/PR/merge; НЕ согласованы Enable workflow, CIdeploy иcurrent.
+GitHub API подтвердил deploy.yml disabled_manually и0runs со статусами queued,
+in_progress,waiting,pending,requested. Main перед интеграциейc3bafad, как ожидалось.
+Recoverybranch отправлена обычным push безforce; PR32:
+https://github.com/selyakate676-netizen/photogen/pull/32 . На проверке PR mergeable=true,
+mergeable_stateclean, обязательные statuschecks/branchrules отсутствуют; новых
+checkruns не было. Это НЕ означает новый PASS tests: прежние проверки не повторяли.
+Финальный mergeSHA и состояниеclosed/merged брать из PR32.merge_commit_sha иrefs/main;
+после merge отдельно сверить disabledworkflow и отсутствие runs/deployments дляSHA.
+Новый workflow manual-only, Environmentproduction,3SSHSecrets, noVariables;
+workflow НЕ включать в рамках интеграции. На VPS никаких действий этого шага нет.
+
 ### План безопасной интеграции и ПЕРВОГО CI — выполнение НЕ согласовано
 
 GitHub Environment production настроен владельцем: onlymain,3SSHSecrets,Variables
