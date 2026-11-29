@@ -1,11 +1,12 @@
 -- Prepared after scoped preflight review and seven matching dump fingerprints.
--- HOLD: current function owner/search_path metadata still requires review.
+-- Current owner/search_path metadata reviewed; runtime guards reject function drift.
 -- Run ENTIRE file as postgres only after explicit mutation-test execution approval.
 -- Targets only the two agreed existing fixtures; final JSON precedes mandatory ROLLBACK.
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='30s';
 SET LOCAL plpgsql.check_asserts=on;
+SET LOCAL search_path=pg_catalog,public;
 DO $test$
 DECLARE
  u uuid[]; p uuid[]; f uuid[]; i int; j int; n int; operation text;
@@ -28,6 +29,21 @@ BEGIN
  JOIN pg_proc proc ON proc.oid=to_regprocedure(expected.signature)
  WHERE md5(proc.prosrc)=expected.fingerprint) <> 7 THEN
   RAISE EXCEPTION 'FUNCTION_DEFINITION_DRIFT';
+ END IF;
+ IF (SELECT count(*) FROM (VALUES
+ ('auth.uid()', 'supabase_auth_admin', false, NULL::text[]),
+ ('public.set_updated_at()', 'postgres', false, NULL::text[]),
+ ('public.delete_persona_photo(uuid,uuid)', 'postgres', true, ARRAY['search_path=public']),
+ ('public.delete_persona(uuid)', 'postgres', true, ARRAY['search_path=public']),
+ ('public.guard_persona_protected_fields()', 'postgres', false, ARRAY['search_path=public']),
+ ('public.persona_internal_write_on()', 'postgres', true, ARRAY['search_path=public']),
+ ('public.reorder_persona_photos(uuid,uuid[])', 'postgres', true, ARRAY['search_path=public'])
+ ) expected(signature, owner_name, definer, config)
+ JOIN pg_proc proc ON proc.oid=to_regprocedure(expected.signature)
+ WHERE pg_get_userbyid(proc.proowner)=expected.owner_name
+ AND proc.prosecdef=expected.definer
+ AND proc.proconfig IS NOT DISTINCT FROM expected.config) <> 7 THEN
+  RAISE EXCEPTION 'FUNCTION_SETTINGS_DRIFT';
  END IF;
  IF current_setting('plpgsql.check_asserts') <> 'on' THEN RAISE EXCEPTION 'ASSERTIONS_DISABLED'; END IF;
  SELECT array_agg(a.id ORDER BY v.idx),array_agg(b.id ORDER BY v.idx),array_agg(c.id ORDER BY v.idx)

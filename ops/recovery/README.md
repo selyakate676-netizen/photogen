@@ -2,6 +2,68 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### Итог узкой проверки перед rollback-тестом
+
+Получены настройки всех7 функций: RPC/internal helper принадлежат postgres,
+SECURITY DEFINER с search_path=public; guard invoker с тем же path; set_updated_at
+invoker без overrides; auth.uid invoker, владелец supabase_auth_admin. Посторонних
+function settings нет. Вместе с совпавшими телами и ранее полученным scoped preflight
+это подтверждает допустимость подготовленного отрицательного rollback-теста при
+неизменной конфигурации. Не является результатом самих14 проверок: они NOT RUN.
+foreign-mutations-rollback-editor.sql окончательно подготовлен для SQL Editor
+postgres: выполнить весь файл после согласования запуска, не отдельный DO/SELECT.
+Результат rollback_test_json содержит14 PASS только при пройденных checks; при
+ошибке транзакция aborted, COMMIT отсутствует, заключительный ROLLBACK обязателен.
+Добавлены fail-closed runtime guards на7 owners/definer/config и отпечатки;
+search_path теста pg_catalog,public, claims/роль authenticated в обе стороны,
+assertions включены/проверены. Проверки структуры PASS; SQL runtime NOT RUN.
+
+### Техническая последовательность одного generation E2E (пока НЕ запускать)
+
+1. Получить результат14 SQL checks; включить4b4d523 в согласованный конечный RC.
+   Текущий бесплатный стенд не менять и не добавлять в него Replicate token.
+2. После решения Support получить ротированный webhook signing secret безопасным
+   ручным вводом, без старого значения. Без нового secret тест BLOCKED.
+3. Выделить одну закрытую временную app-сессию с собственным filtered env:
+   Supabase/S3 + новый Replicate token/signing secret; CP credentials отсутствуют,
+   checkout=off, cron/worker/training выключены. Production env не редактировать.
+   Использовать существующий guard только после точечной адаптации его allowlist
+   для этой отдельной согласованной сессии; платные ключи не дублировать в файлы.
+4. SSH-доступ владельца оставить закрытым; отдельно согласовать временный публичный
+   ingress ТОЛЬКО POST /api/webhooks/replicate/generation (query photoshootId),
+   TLS, ограничение тела, без логирования query/body/signature. Внутри приложения
+   HMAC/timestamp проверяются ДО БД, затем принадлежность prediction к photoshoot.
+   Без одобрения такого ingress доставка невозможна, paid request запрещён.
+   Другие public routes, training webhook и CloudPayments остаются закрытыми.
+5. Выбрать ОДНУ новую тестовую персону с доступными references, вручную принять
+   generation consent. Согласовать модель, минимальный реально поддерживаемый
+   пакетом requested_images_count, число predictions, рублёвый/валютный бюджет и
+   deadline. Не считать один photoshoot одним prediction; не менять счётчики БД.
+6. Создать заказ штатным flow существующих кристаллов тестового владельца, если
+   баланса достаточно и расход согласован; иначе STOP, без SQL top-up и CP.
+   Нужны только createPhotoshoot (src/app/dashboard/new/actions.ts) и mockPayment
+   (src/app/dashboard/pay/[id]/actions.ts); их Next-Action IDs получить из manifest
+   именно запускаемого build, точечно разрешить POST нужных страниц/этих IDs,
+   остальные Server Actions оставить запрещёнными. ВАЖНО: mockPayment после
+   списания кристаллов САМ вызывает startQueuedPhotoshootGeneration. Это платный
+   trigger, не подготовительный шаг! Выполнить его только один раз после разрешения.
+   POST /api/ai/mvp-generate оставить закрытым: дополнительный dispatch не нужен.
+7. До единственного запуска проверить блокировки с невалидным synthetic запросом,
+   отсутствие CP credentials, HMAC-reject без записи, пригодность references и
+   бюджет. Вручную выполнить ОДИН согласованный mockPayment/dispatch; сохранять
+   только IDs/статусы, без signed URL и секретов. При timeout не запускать заново.
+8. Наблюдать ограниченный GET /api/ai/status/<ID> и GET history/detail; это UI/status,
+   не считать их полноценным fallback ingestion. Webhook должен сохранить output
+   в private S3 и result_images; подтвердить requested count, completed, signed
+   просмотр владельцем, отказ чужому/анонимному. Не открывать training или pay.
+9. При failed/unknown/timeout остановить новые запуски, сверить сохранённые prediction
+   IDs; отмена у провайдера не гарантирует возврата стоимости. Сохранить тестовые
+   данные и объекты, закрыть временный ingress/остановить отдельную сессию, очистить
+   временные env credentials. Не удалять результаты и не выполнять refunds автоматически.
+
+Здесь только порядок технических действий, без применения unit/env/маршрутов,
+внешних API, заказа и списания кристаллов. Paid E2E NOT AUTHORIZED/NOT RUN.
+
 ### Разбор полученного полного preflight JSON
 
 Все7 body_fingerprint действующей БД совпали с dump25.11 при RAW-byte извлечении
