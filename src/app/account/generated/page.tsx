@@ -142,15 +142,19 @@ export default async function GeneratedPage({ searchParams }: GeneratedPageProps
         <div className={styles.generationGrid}>
           {photoshoots.map((shoot) => {
             const pack = getPhotoPackForHistory(shoot.style_id);
-            const resultImages = (signedResultImages.get(shoot.id) ?? []).slice(0, 4);
-            const previewImages: string[] = resultImages.length > 0 ? resultImages : [pack?.image ?? '/after-main.png'];
+            const availableResults = signedResultImages.get(shoot.id) ?? [];
+            const resultImages = availableResults.slice(0, 4);
+            const unavailableMedia = shoot.status === 'completed'
+              && (availableResults.length === 0 || availableResults.length < (shoot.result_images?.length ?? 0));
+            const previewImages: string[] = shoot.status === 'completed' || resultImages.length > 0
+              ? resultImages : [pack?.image ?? '/after-main.png'];
             const isProcessing = ['paid', 'queued', 'training', 'generating'].includes(shoot.status);
             const requiresAction = actionableIds.has(shoot.id);
 
             return (
               <article key={shoot.id} className={styles.generationCard}>
                 <div className={`${styles.generationPreview} ${previewImages.length === 1 ? styles.generationPreviewSingle : ''}`}>
-                  <span className={`${styles.statusBadge} ${styles[`status_${shoot.status}`] ?? ''}`}>{requiresAction ? 'Требуется действие' : (statusLabels[shoot.status] ?? shoot.status)}</span>
+                  <span className={`${styles.statusBadge} ${styles[`status_${shoot.status}`] ?? ''}`}>{unavailableMedia ? 'Фотографии недоступны' : requiresAction ? 'Требуется действие' : (statusLabels[shoot.status] ?? shoot.status)}</span>
                   {previewImages.map((image, index) => (
                     <div key={`${image}-${index}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -165,6 +169,9 @@ export default async function GeneratedPage({ searchParams }: GeneratedPageProps
                       ? 'Сохранённые фотографии недоступны' : `${resultImages.length || pack?.photos || 0} фото`}</span>
                     <span>{new Date(shoot.created_at).toLocaleDateString('ru-RU')}</span>
                   </div>
+                  {unavailableMedia ? (
+                    <p role="status">Часть сохранённых фотографий недоступна. История заказа сохранена. Для новой фотосессии создайте новую персону и загрузите исходные фотографии заново. <Link href="/account/profile">Перейти к персонам</Link></p>
+                  ) : null}
                   {isProcessing ? (
                     <>
                       <p className={styles.panelDescription}>Создаём фотосессию</p>

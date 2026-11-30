@@ -124,8 +124,12 @@ export default async function ResultPage({ params }: { params: Promise<{ id: str
                
                {resultImages.length === 0 && (
                    <div className={dashboardStyles.emptyState} style={{ gridColumn: '1 / -1' }}>
-                       <p>Изображения не найдены или произошла ошибка.</p>
+                       <p role="status">Сохранённые фотографии недоступны. История заказа сохранена. Для новой фотосессии создайте новую персону и загрузите исходные фотографии заново.</p>
+                       <Link href="/account/profile">Перейти к персонам</Link>
                    </div>
+               )}
+               {resultImages.length > 0 && resultImages.length < (photoshoot.result_images?.length ?? 0) && (
+                 <p role="status">Часть сохранённых фотографий недоступна. Доступные результаты и история заказа сохранены.</p>
                )}
             </div>
           </div>

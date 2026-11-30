@@ -2,6 +2,81 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### 30.11: P1 media UX и итоговая подготовка public launch
+
+Существующие reference guards/order/payment protections и reupload через НОВУЮ
+персону сохранены: старыеphoto rows/snapshots НЕ удалять, недоступные references
+не оплачивать/не dispatch. Не добавлять новые фото в старую персону как обход:
+её сохранённые missingreferences могут продолжить блокировать заказ. Рабочий путь
+— новаяперсона/новыеuploads (ранее browser E2E PASS), историястарой остаётся.
+Локально завершён остаточный UX: completedбезresults больше не подменяется картинкой
+каталога, полная/частичная недоступность обозначена в history/detail, есть понятный
+переход кперсонам/reupload. Сохранённые доступные результаты остаютсявидимыми;
+данные/статусы/кошельки не изменяются. Уведомление в приложении, внешних писем нет.
+2новых mockSSRtests сsyntheticdata PASS (0/partial/full results), TypeScript и
+ESLint изменённыхстраниц PASS. P1 implementation готова локально; новыйUX НЕ deployed,
+browserпроверка после будущего согласованного release ещё нужна. Не выдавать это
+за окончательный productionP1PASS. Новых CI/build/payment/generation не запускали.
+
+DNS30.11: Aroot иwww=141.133.201.64, AAAAroot/www отсутствуют, NS6серверовBeget;
+DNS не меняли. Сертификат notAfter25.02.2027 12:51:33UTC; renewal authenticator
+всё ещёmanual. Публичныйtemplate неустановлен. Ранее подготовленныйconfigure-tls-
+renewal/HTTP01/rootdeployhook пригоден только ПОСЛЕ отдельного разрешения80 и
+externalACMEvalidation; timer сам manualchallenge не решает. nginx-public.conf.disabled
+— безопасный stagedшаблон со всё ещё закрытымиpaidroutes/ServerActions, не готовый
+fullserviceallowlist. Для approvedинтеграций потребуется явный route/method allowlist,
+не blanketразрешение/api. Проверенныйsyntax повторно не прогоняли, файлы не менялись.
+
+Supabase credentials — статус/потребители без повторного чтения значений:
+- Newpublishable/default + secretphotogen_production_recovery_20261125 проверены
+  ранее, текущийCIbuild/runtime используют защищённыйsharedenv. CIworkflow APIkeys
+  не принимает: только3SSHSecrets; SQL/backupиспользуют отдельный DBpassword.
+- Старый secretphotogen_production_vps_rotation_2: отзыв не подтверждён владельцем;
+  считать потенциально активным/скомпрометированным. Repo/running release не имеют
+  отдельного потребителястарого значения, но внешниеconsumers не подтверждены.
+- Legacyanon/service_rolekeys по последнемуDashboardподтверждению активны, свежий
+  status агент не получал. Initialc3bafad artifact может содержать legacypublickey:
+  послеотключенияlegacy НЕ использовать его как разрешённый rollback. Безопасный
+  fallback — проверенный permanent0647a6e/currentCI, собранные сновымpublishable.
+- JWTsigningkeys/secret не менять дляэтойротации: это отдельное влияние насессии.
+  DBpassword уже заменён, повторнаяротация безновыхоснований не нужна.
+Передотзывом: владелец подтверждает отсутствиевнешнихconsumers/старыхdeployments,
+старыхjobs/админскихскриптов; обновитьзакладки/свежийbrowserbundle и fallback.
+Сначала отозвать ТОЛЬКО старыйотдельныйsecret, затем отдельно согласоватьdisable
+legacyapikeys. Новые Auth/data checks послекаждого фактического изменения нужны,
+нынешниеуспешные проверки не повторять заранее. Никакого отзыва/измененияSupabase
+сейчас не выполнялось; нельзя безданных гарантировать отсутствиевнешнихconsumers.
+
+Публичный запуск (только после одобрения):
+1. Закрыть ответы Replicate/CP и соответствующие testgates; интегрировать локальный
+   P1UX в отдельный проверенныйrelease, без новыхфункций. Зафиксировать SHA/BUILD_ID
+   нового и текущего исправного CIrollback. Финальный rollback НЕ initiallegacyc3.
+2. Closedbrowser smoke missingmedia(сsyntheticfixtures)/newpersona/auth; платежи/
+   генерация только уже отдельноодобренные маршруты. Не удалятьживые строки радиUX.
+3. Backup закрытогоNginx/UFWcurrentrules/PM2dump безсекретныхкопий. Загрузить
+   publicTLSconfig сначала с закрытымfirewall; canonicalwww, proxybuffers/upload,
+   API/actionallowlist. Удалитьclosed-only nginx ExecStartPostsocketdropin, если
+   publicконфиг не создаётUnixsocket. nginx-t + HTTPS черезSSHforward кloopback443.
+4. После отдельного GO открытьтолько443 иACME80, SSH22сохранить,3001/3002неоткрывать.
+   Выполнитьподготовленныйwebrootrenewal+stagingdryrun, проверкуdeployhook/timer.
+5. В первые минуты проверять безопасныеstatus/errorcategories, login/session/media,
+   не выполнятьповторнуюпокупку/генерацию. Приошибке немедленно закрыть443/80 через
+   UFW, сохранив22, вернутьclosedNginx/socket/dropin и verifiedcurrentrollback сhealth.
+   Данныезаказов/S3/ledger не откатывать/неудалять; jobs не перезапускать автоматически.
+
+Короткий launch checklist:
+[x] CI/CD, closedTLS, authE2E,14ownershipchecks,pollingE2E ранееPASS.
+[x] Локальный mediaUX завершён иtargetedchecksPASS; исходные данные сохранены.
+[ ] Согласованныйrelease P1UX иclosedbrowserпроверка его новыхсостояний.
+[ ] Replicate signingsecret/штатнаяdelivery иCPтерминал/credentials/testgates.
+[ ] ВнешниеSupabaseconsumers подтверждены, отдельное решениепоотзывустарыхkeys.
+[ ] Approvedpublicallowlist + host/socketrollback + firewallGO.
+[ ] ExternalACMEwebrootdryrun/hook/timer до25.02.2027.
+Fullservice public launch покаNO-GO. НиDNS/firewall/интеграции, ниproductionenv,
+нистарыеcredentials в этомэтапе не менялись. Нужны объединённые решения владельца:
+ответыдвухпровайдеров, подтверждениевнешнихSupabaseconsumers/разрешениеотзыва,
+затем разрешениеreleaseUX иpubliccutover. До них независимая подготовка завершена.
+
 ### 30.11: CI/CD восстановлен; CloudPayments — подготовка без включения
 
 CI run46298030916 (#165) SUCCESS,1мин47с по GitHub. Main/runtimeSHA:
