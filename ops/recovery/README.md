@@ -2,6 +2,61 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### 30.11: CI/CD восстановлен; CloudPayments — подготовка без включения
+
+CI run46298030916 (#165) SUCCESS,1мин47с по GitHub. Main/runtimeSHA:
+d29fc3494fc76bf34ec16458e6400effa0072129. Current:
+/srv/photogen/releases/46298030916-1-d29fc3494fc76bf34ec16458e6400effa0072129,
+BUILD_ID=HCo8uffCRTXNl0cdrZt8m. ПослеCI проверены trackedclean, PM2online/restarts0,
+реальный cwd нового release, secret-free manager/dump0600, enabledresurrectstartup,
+shared.env link, сохранённый bootstraprollback. Coldboot не тестировался.
+ClosedHTTPS /,/catalog,/login200; ai/payments/webhook/ServerActions403. Последняя
+недоделанная проверка настоящего SSH tunnel+TLShostname/login200 завершена30.11 PASS;
+раньше она не исполнилась из-за лимита approvalreview, теперь лимит не препятствовал.
+Повторного CI/build/generation не было. Этап CI/CD ЗАКРЫТ в закрытом режиме;
+workflowmanual-only, публичный запуск этим не разрешён.
+
+Точная причина предыдущего Gitfailure: config/standardknown_hosts отсутствовали,
+а существующие github_recovery_ed25519/github_recovery_known_hosts не были подключены
+к обычному gitfetch. Добавлен только userSSHconfig0600 с этими файлами, explicit
+ED25519/StrictHostKeyCheckingyes. Existinghostkey совпал с официальным GitHub
+SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU; gitlsremote черезреальныйCIkey
+подтвердил main. Новыхключей/измененийGitHubSecrets не было.
+
+Минимальный следующий сценарий CloudPayments (НЕ выполнен):
+1. Получить от учебной платформы подтверждение режима ранее выданного терминала:
+   действителен ли он, срок90дней/остаток10платежей, именноsandbox ли он, какие
+   тестовые реквизиты/уведомления разрешены. Самостоятельно не считать terminal
+   тестовым по названию. CLOUDPAYMENTS_RUB_CHECKOUT_MODE=test — лишь allowlist UUID,
+   НЕ переключатель sandbox провайдера. До подтверждения внешних payment calls нет.
+2. Оставить production env/checkoutoff/Nginxблокировки без изменений. Уже пройденные
+   30mock/sourceпроверок не повторять. Для следующего отдельного локального harness
+   использовать synthetic APIsecret, fake RPC/provider: check/pay/fail signature,
+   amount/currency/invoice mismatch, duplicate/out-of-order events, unauthenticated
+   отказ. Новые тесты нужны только при изменении кода/выявленном пробеле.
+3. Подтверждённый sandbox E2E требует отдельного разрешения: новый отдельный заказ,
+   test account allowlist, ручные consents; отдельная isolated session без Replicate
+   token, cron/worker OFF. Секрет временно в памяти, не править prod env молча.
+   Маршруты /api/payments/cloudpayments/create,status и check/pay/fail разрешать
+   строго по необходимости. Запуск signed replay противproduction запрещён без
+   отдельного разрешения: даже sandbox уведомление может изменить ledger/БД.
+4. Проверять одну payment transaction, точную сумму/валюту/order linkage и
+   идемпотентность; НИКОГДА не запускать generationworker в платёжном тесте.
+   Realprovider webhook потребует отдельно разрешённого ingress; public сейчасзакрыт.
+   При невозможности sandbox — только локальныйharness, livepayment readinessBLOCKED.
+5. Ротация CP APIsecret отложена владельцем; не отзывать старые/не включать денежный
+   контур, пока платформа не даст безопасное решение. Не обходить ограничение
+   прямым SQL, mockPayment или новым terminal без разрешения.
+
+Блокеры PUBLIC fullservice: ответ Replicate по signingsecret+штатная asyncdelivery;
+подтверждение sandbox/действительности и безопасности CPcredentials; отдельный
+paymentE2E/queue review доcron; окончательное разрешениеpublic443/ACME80 и
+активацииautoTLSrenewal до25.02.2027. Media-loss guards подготовлены, но оповещение
+затронутых пользователей/публичный UX требуют закрытия P1 перед publiclaunch.
+Нужен один пакет владельца: запросить у учебной платформы сведения изп.1 и решение
+по скомпрометированным реквизитам; передать ответ Replicate после получения.
+Другие независимые действия не требуют повторного аудита/запуска платежей.
+
 ### Согласованный повторный CI: GitHub host-key verification FAILED
 
 После обновления VPS_HOST_FINGERPRINT владельцем согласован РОВНО1повторный
