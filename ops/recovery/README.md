@@ -2,6 +2,206 @@
 
 ## Итог автономной подготовки — 29.11.2026 (приоритет над историей ниже)
 
+### 30.11: P1 media UX и итоговая подготовка public launch
+
+Существующие reference guards/order/payment protections и reupload через НОВУЮ
+персону сохранены: старыеphoto rows/snapshots НЕ удалять, недоступные references
+не оплачивать/не dispatch. Не добавлять новые фото в старую персону как обход:
+её сохранённые missingreferences могут продолжить блокировать заказ. Рабочий путь
+— новаяперсона/новыеuploads (ранее browser E2E PASS), историястарой остаётся.
+Локально завершён остаточный UX: completedбезresults больше не подменяется картинкой
+каталога, полная/частичная недоступность обозначена в history/detail, есть понятный
+переход кперсонам/reupload. Сохранённые доступные результаты остаютсявидимыми;
+данные/статусы/кошельки не изменяются. Уведомление в приложении, внешних писем нет.
+2новых mockSSRtests сsyntheticdata PASS (0/partial/full results), TypeScript и
+ESLint изменённыхстраниц PASS. P1 implementation готова локально; новыйUX НЕ deployed,
+browserпроверка после будущего согласованного release ещё нужна. Не выдавать это
+за окончательный productionP1PASS. Новых CI/build/payment/generation не запускали.
+
+DNS30.11: Aroot иwww=141.133.201.64, AAAAroot/www отсутствуют, NS6серверовBeget;
+DNS не меняли. Сертификат notAfter25.02.2027 12:51:33UTC; renewal authenticator
+всё ещёmanual. Публичныйtemplate неустановлен. Ранее подготовленныйconfigure-tls-
+renewal/HTTP01/rootdeployhook пригоден только ПОСЛЕ отдельного разрешения80 и
+externalACMEvalidation; timer сам manualchallenge не решает. nginx-public.conf.disabled
+— безопасный stagedшаблон со всё ещё закрытымиpaidroutes/ServerActions, не готовый
+fullserviceallowlist. Для approvedинтеграций потребуется явный route/method allowlist,
+не blanketразрешение/api. Проверенныйsyntax повторно не прогоняли, файлы не менялись.
+
+Supabase credentials — статус/потребители без повторного чтения значений:
+- Newpublishable/default + secretphotogen_production_recovery_20261125 проверены
+  ранее, текущийCIbuild/runtime используют защищённыйsharedenv. CIworkflow APIkeys
+  не принимает: только3SSHSecrets; SQL/backupиспользуют отдельный DBpassword.
+- Старый secretphotogen_production_vps_rotation_2: отзыв не подтверждён владельцем;
+  считать потенциально активным/скомпрометированным. Repo/running release не имеют
+  отдельного потребителястарого значения, но внешниеconsumers не подтверждены.
+- Legacyanon/service_rolekeys по последнемуDashboardподтверждению активны, свежий
+  status агент не получал. Initialc3bafad artifact может содержать legacypublickey:
+  послеотключенияlegacy НЕ использовать его как разрешённый rollback. Безопасный
+  fallback — проверенный permanent0647a6e/currentCI, собранные сновымpublishable.
+- JWTsigningkeys/secret не менять дляэтойротации: это отдельное влияние насессии.
+  DBpassword уже заменён, повторнаяротация безновыхоснований не нужна.
+Передотзывом: владелец подтверждает отсутствиевнешнихconsumers/старыхdeployments,
+старыхjobs/админскихскриптов; обновитьзакладки/свежийbrowserbundle и fallback.
+Сначала отозвать ТОЛЬКО старыйотдельныйsecret, затем отдельно согласоватьdisable
+legacyapikeys. Новые Auth/data checks послекаждого фактического изменения нужны,
+нынешниеуспешные проверки не повторять заранее. Никакого отзыва/измененияSupabase
+сейчас не выполнялось; нельзя безданных гарантировать отсутствиевнешнихconsumers.
+
+Публичный запуск (только после одобрения):
+1. Закрыть ответы Replicate/CP и соответствующие testgates; интегрировать локальный
+   P1UX в отдельный проверенныйrelease, без новыхфункций. Зафиксировать SHA/BUILD_ID
+   нового и текущего исправного CIrollback. Финальный rollback НЕ initiallegacyc3.
+2. Closedbrowser smoke missingmedia(сsyntheticfixtures)/newpersona/auth; платежи/
+   генерация только уже отдельноодобренные маршруты. Не удалятьживые строки радиUX.
+3. Backup закрытогоNginx/UFWcurrentrules/PM2dump безсекретныхкопий. Загрузить
+   publicTLSconfig сначала с закрытымfirewall; canonicalwww, proxybuffers/upload,
+   API/actionallowlist. Удалитьclosed-only nginx ExecStartPostsocketdropin, если
+   publicконфиг не создаётUnixsocket. nginx-t + HTTPS черезSSHforward кloopback443.
+4. После отдельного GO открытьтолько443 иACME80, SSH22сохранить,3001/3002неоткрывать.
+   Выполнитьподготовленныйwebrootrenewal+stagingdryrun, проверкуdeployhook/timer.
+5. В первые минуты проверять безопасныеstatus/errorcategories, login/session/media,
+   не выполнятьповторнуюпокупку/генерацию. Приошибке немедленно закрыть443/80 через
+   UFW, сохранив22, вернутьclosedNginx/socket/dropin и verifiedcurrentrollback сhealth.
+   Данныезаказов/S3/ledger не откатывать/неудалять; jobs не перезапускать автоматически.
+
+Короткий launch checklist:
+[x] CI/CD, closedTLS, authE2E,14ownershipchecks,pollingE2E ранееPASS.
+[x] Локальный mediaUX завершён иtargetedchecksPASS; исходные данные сохранены.
+[ ] Согласованныйrelease P1UX иclosedbrowserпроверка его новыхсостояний.
+[ ] Replicate signingsecret/штатнаяdelivery иCPтерминал/credentials/testgates.
+[ ] ВнешниеSupabaseconsumers подтверждены, отдельное решениепоотзывустарыхkeys.
+[ ] Approvedpublicallowlist + host/socketrollback + firewallGO.
+[ ] ExternalACMEwebrootdryrun/hook/timer до25.02.2027.
+Fullservice public launch покаNO-GO. НиDNS/firewall/интеграции, ниproductionenv,
+нистарыеcredentials в этомэтапе не менялись. Нужны объединённые решения владельца:
+ответыдвухпровайдеров, подтверждениевнешнихSupabaseconsumers/разрешениеотзыва,
+затем разрешениеreleaseUX иpubliccutover. До них независимая подготовка завершена.
+
+### 30.11: CI/CD восстановлен; CloudPayments — подготовка без включения
+
+CI run46298030916 (#165) SUCCESS,1мин47с по GitHub. Main/runtimeSHA:
+d29fc3494fc76bf34ec16458e6400effa0072129. Current:
+/srv/photogen/releases/46298030916-1-d29fc3494fc76bf34ec16458e6400effa0072129,
+BUILD_ID=HCo8uffCRTXNl0cdrZt8m. ПослеCI проверены trackedclean, PM2online/restarts0,
+реальный cwd нового release, secret-free manager/dump0600, enabledresurrectstartup,
+shared.env link, сохранённый bootstraprollback. Coldboot не тестировался.
+ClosedHTTPS /,/catalog,/login200; ai/payments/webhook/ServerActions403. Последняя
+недоделанная проверка настоящего SSH tunnel+TLShostname/login200 завершена30.11 PASS;
+раньше она не исполнилась из-за лимита approvalreview, теперь лимит не препятствовал.
+Повторного CI/build/generation не было. Этап CI/CD ЗАКРЫТ в закрытом режиме;
+workflowmanual-only, публичный запуск этим не разрешён.
+
+Точная причина предыдущего Gitfailure: config/standardknown_hosts отсутствовали,
+а существующие github_recovery_ed25519/github_recovery_known_hosts не были подключены
+к обычному gitfetch. Добавлен только userSSHconfig0600 с этими файлами, explicit
+ED25519/StrictHostKeyCheckingyes. Existinghostkey совпал с официальным GitHub
+SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU; gitlsremote черезреальныйCIkey
+подтвердил main. Новыхключей/измененийGitHubSecrets не было.
+
+Минимальный следующий сценарий CloudPayments (НЕ выполнен):
+1. Получить от учебной платформы подтверждение режима ранее выданного терминала:
+   действителен ли он, срок90дней/остаток10платежей, именноsandbox ли он, какие
+   тестовые реквизиты/уведомления разрешены. Самостоятельно не считать terminal
+   тестовым по названию. CLOUDPAYMENTS_RUB_CHECKOUT_MODE=test — лишь allowlist UUID,
+   НЕ переключатель sandbox провайдера. До подтверждения внешних payment calls нет.
+2. Оставить production env/checkoutoff/Nginxблокировки без изменений. Уже пройденные
+   30mock/sourceпроверок не повторять. Для следующего отдельного локального harness
+   использовать synthetic APIsecret, fake RPC/provider: check/pay/fail signature,
+   amount/currency/invoice mismatch, duplicate/out-of-order events, unauthenticated
+   отказ. Новые тесты нужны только при изменении кода/выявленном пробеле.
+3. Подтверждённый sandbox E2E требует отдельного разрешения: новый отдельный заказ,
+   test account allowlist, ручные consents; отдельная isolated session без Replicate
+   token, cron/worker OFF. Секрет временно в памяти, не править prod env молча.
+   Маршруты /api/payments/cloudpayments/create,status и check/pay/fail разрешать
+   строго по необходимости. Запуск signed replay противproduction запрещён без
+   отдельного разрешения: даже sandbox уведомление может изменить ledger/БД.
+4. Проверять одну payment transaction, точную сумму/валюту/order linkage и
+   идемпотентность; НИКОГДА не запускать generationworker в платёжном тесте.
+   Realprovider webhook потребует отдельно разрешённого ingress; public сейчасзакрыт.
+   При невозможности sandbox — только локальныйharness, livepayment readinessBLOCKED.
+5. Ротация CP APIsecret отложена владельцем; не отзывать старые/не включать денежный
+   контур, пока платформа не даст безопасное решение. Не обходить ограничение
+   прямым SQL, mockPayment или новым terminal без разрешения.
+
+Блокеры PUBLIC fullservice: ответ Replicate по signingsecret+штатная asyncdelivery;
+подтверждение sandbox/действительности и безопасности CPcredentials; отдельный
+paymentE2E/queue review доcron; окончательное разрешениеpublic443/ACME80 и
+активацииautoTLSrenewal до25.02.2027. Media-loss guards подготовлены, но оповещение
+затронутых пользователей/публичный UX требуют закрытия P1 перед publiclaunch.
+Нужен один пакет владельца: запросить у учебной платформы сведения изп.1 и решение
+по скомпрометированным реквизитам; передать ответ Replicate после получения.
+Другие независимые действия не требуют повторного аудита/запуска платежей.
+
+### Согласованный повторный CI: GitHub host-key verification FAILED
+
+После обновления VPS_HOST_FINGERPRINT владельцем согласован РОВНО1повторный
+dispatch из main=d29fc3494fc76bf34ec16458e6400effa0072129. Run46291924528:
+https://github.com/selyakate676-netizen/photogen/actions/runs/46291924528 — FAILURE,
+exit128. VPSfingerprint/SSHauth теперь проходят; ошибка на Git-доступе:
+Host key verification failed при доступе кGitHub. Это проверка GitHub hostkey
+в контексте remote userphotogen, НЕ предыдущий VPS_HOST_FINGERPRINT mismatch.
+Причина конфигурации known_hosts/SSHcommand ещё не уточнялась; не выдавать это за
+отзыв deploykey или неподтверждённую смену ключа GitHub. Лог классифицирован в памяти,
+полный лог/секреты не выводились. Повторных dispatch/re-run не было.
+
+Current сохранён на /srv/photogen/releases/candidate-0647a6e-permanent, PM2online,
+closedHTTPS/login200. Cutover/newCIbuild не достигнуты, rollback-переключение не
+нужно: исправный bootstrap не менялся. Его BUILD_ID2HwML93fOv5h6BSMY4MwX и ранее
+проверенная persistence остаются bootstrap-состоянием, НЕ успешным CI release.
+Production env/publicports/платежи/webhook/cron/генерации не менялись. ЭтапCI/CD
+НЕ ЗАКРЫТ. Следующий отдельный шаг: точечно исправить проверку GitHub hostkey для
+fetch из CI-контекста photogen на основе официальных ключей, без отключения
+StrictHostKeyChecking; затем отдельное разрешение на ещё1CI. Сейчас остановка.
+
+### Закрытый bootstrap PASS; единственный CI остановился до удалённых команд
+
+После отдельного разрешения current указывает на candidate-0647a6e-permanent,
+BUILD_ID2HwML93fOv5h6BSMY4MwX, appbuild0647a6e (не новый CI build). Originalc3bafad
+сnEdeSTma3HQ0BdooyEcIU сохранён дляfallback. Rootkit взят из approvedmaind29fc34,
+archiveSHA1340b5d8547302966ed1064304923307282eaac9b9900f2119eb588cb040d713.
+АрхивWindows содержалCRLF: до запуска root switch-script нормализованLF, hash
+666c55eda546417e38e4ece30bf21dd219ef7d20e084a13e4f6a76c0f655bbb4 совпал сgitshow.
+Mainblob switch/start-production имеетLF; это упаковка rootkit, не дефект main.
+
+PM2online/restarts0, loopback3001, secret-freejlist PASS. Штатный nginx.service
+активирован с /etc/nginx/conf.d/photogen-closed.conf и proxy.inc; stock default
+siteсlisten80/[::]:80 отключён сbackup в/root/photogen-bootstrap-d29fc34/
+nginx-before-bootstrap. ВсеTCP nginx/app listeners127.0.0.1; SSH unixsocket прежний
+0600admin. Старые временные app/nginx units остановлены. Главная/catalog/login200,
+ai/payments/webhook/mockPayment403. Реальный отдельный SSH tunnel + HTTPS/SNIlogin
+200 подтверждён; временный локальный туннель проверки закрыт. Его запуск требовал
+выхода изnetwork sandbox, TLS-проверки не отключались. У владельца прежний tunnel
+остаётсяприменимым. Production env/БД/cron/S3/payedгенерации не менялись.
+
+GitHub main=d29fc3494fc76bf34ec16458e6400effa0072129/manual-only source подтверждены,
+workflow включён; выполнен РОВНО1workflow_dispatch. Run46284879098:
+https://github.com/selyakate676-netizen/photogen/actions/runs/46284879098 — FAILURE,
+sshhostkeyfingerprint mismatch, ДО исполнения script/build/cutover. Никаких
+повторных dispatch не было. Current остался на проверенном bootstrapcandidate,
+поэтому дополнительное переключение rollback не требовалось. CI_SHA/BUILD_ID
+нового релиза не появились; mainНЕ считать развернутым черезCI.
+
+Исходники pinnedaction029f5b... используют drone-ssh1.7.3/easyssh1.5.0/xcrypto0.17,
+клиент предпочитает ECDSA256 доED25519. СерверпредлагаетECDSA256; fingerprint его
+publickey получен по уже доверенному adminSSH и отдельный CIkey login сstrict
+pin ECDSA прошёл (командаtrue, не deployment). Ранее предложенный ED25519print
+не соответствует этому порядку выбора. Следующий необходимый ручной шаг:
+GitHub Environment production > VPS_HOST_FINGERPRINT заменить на
+SHA256:5i2zXjUtEzQWmdyO02bxvGNMPKvqvN2bVFW5lZhB54o . Другие2Secrets не менять.
+Проверку hostkey не отключать/SSHserver не перенастраивать. Значение самогоGitHub
+Secret не читалось (APIне раскрывает), вывод сделан изошибки + точногоclientcode.
+Источники: https://raw.githubusercontent.com/appleboy/drone-ssh/v1.7.3/go.mod и
+https://raw.githubusercontent.com/golang/crypto/v0.17.0/ssh/common.go .
+ПОСЛЕ изменения требуется отдельное разрешение одного новогоCI запуска.
+
+Для сохранённого bootstrap: pm2save выполнен ПОСЛЕ secretguard, dump0600 проверен
+безsecretvalues; pm2-photogen.service enabled/Userphotogen/ExecStartresurrect,
+перезагрузка/повторныйresurrect не выполнялись. Это persistence конфигурации,
+не доказательство coldboot. Nginxenabled; закрытый socket chown/chmod0600 после
+старта закреплены в /etc/systemd/system/nginx.service.d/photogen-closed-socket.conf;
+при будущем отдельном PUBLIC cutover убрать этотclosed-only dropin, если новый
+конфиг перестанет создавать socket. Сейчасpublicports не открыты, PM2/Nginxhealthy.
+
 ### Согласованная интеграция через PR32 (без deployment)
 
 Владелец согласовал push/PR/merge; НЕ согласованы Enable workflow, CIdeploy иcurrent.
