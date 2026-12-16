@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { NextResponse } from "next/server";
 import { authenticatedDb, UUID_RE } from "@/lib/personas/api";
 import { PHOTOSHOOT_HISTORY_SELECT, photoshootHistoryJson } from "@/lib/photoshoots/api";
@@ -25,7 +26,7 @@ export async function GET(
     if (error.code === "PGRST116") {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
-    console.error("Photoshoot detail failed:", error);
+    logSafeError("photoshoot_detail", error);
     return NextResponse.json({ error: "Could not load photoshoot" }, { status: 500 });
   }
 

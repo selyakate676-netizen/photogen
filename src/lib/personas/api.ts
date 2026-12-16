@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
@@ -43,7 +44,7 @@ export function jsonError(error: unknown, fallback = "Request failed") {
   if (value?.code === "23505" || value?.code === "23514") return NextResponse.json({ error: message }, { status: 409 });
   if (value?.code === "22P02" || value?.code === "22001" || value?.code === "23502") return NextResponse.json({ error: "Invalid data" }, { status: 400 });
   if (value?.code === "42501") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  console.error("Persona API error:", error);
+  logSafeError("persona_request", error);
   return NextResponse.json({ error: fallback }, { status: 500 });
 }
 
@@ -95,7 +96,7 @@ export function photoJson(row: any) {
 export async function deletePrivateObjects(paths: string[]) {
   const results = await Promise.allSettled(paths.map((Key) => s3Client.send(new DeleteObjectCommand({ Bucket: getS3BucketName(), Key }))));
   const failed = results.filter((item) => item.status === "rejected");
-  if (failed.length) console.error("Persona storage cleanup failed", failed);
+  if (failed.length) logSafeError("persona_storage_cleanup", undefined, "error", undefined, { count: failed.length });
   return failed.length === 0;
 }
 export async function isPersonaPhotoReferencedBySnapshot(db: any, storagePath: string) {

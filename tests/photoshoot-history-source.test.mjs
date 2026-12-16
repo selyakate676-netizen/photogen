@@ -43,7 +43,7 @@ test("photoshoot detail reports database failures as a safe 500", async () => {
   const source = await read("src/app/api/photoshoots/[photoshootId]/route.ts");
   const databaseErrorBranch = source.match(/if \(error\) \{[\s\S]*?\n  \}/)?.[0] ?? "";
 
-  assert.match(databaseErrorBranch, /console\.error\("Photoshoot detail failed:", error\)/);
+  assert.match(databaseErrorBranch, /logSafeError\("photoshoot_detail", error\)/);
   assert.match(databaseErrorBranch, /\{ error: "Could not load photoshoot" \}, \{ status: 500 \}/);
   assert.doesNotMatch(databaseErrorBranch, /error\.(?:message|details|hint)/);
 });
@@ -83,6 +83,7 @@ test("result image mapper handles current, legacy, external and foreign values",
     constructor(input) { this.input = input; }
   }
   const testModule = { exports: {} };
+  const availabilityChecks = [];
   const require = (specifier) => ({
     "@aws-sdk/client-s3": { GetObjectCommand },
     "@aws-sdk/s3-request-presigner": {
@@ -95,6 +96,9 @@ test("result image mapper handles current, legacy, external and foreign values",
     "@/lib/photoPacks": { getPhotoPackForHistory: () => null },
     "@/lib/photoshoots/status": { SAFE_GENERATION_ERROR: { code: "FAILED", message: "Failed" } },
     "@/lib/s3": { s3Client: {} },
+    "@/lib/storage-availability": { privateObjectAvailable: async key => {
+      availabilityChecks.push(key); return !key.endsWith("missing.jpg");
+    } },
   })[specifier];
   vm.runInNewContext(`(function(require,module,exports){${compiled}\n})(require,testModule,testModule.exports);`, {
     require, testModule, URL,
@@ -112,13 +116,13 @@ test("result image mapper handles current, legacy, external and foreign values",
   assert.deepEqual(Array.from(await resultImageUrls(id, [
     `https://private-bucket.s3.ru1.storage.beget.cloud/photoshoots/generations/${id}/virtual.jpg`,
   ])), [`signed:photoshoots/generations/${id}/virtual.jpg`]);
-  assert.deepEqual(Array.from(await resultImageUrls(id, ["https://provider.example/result.jpg"])), [
-    "https://provider.example/result.jpg",
-  ]);
+  assert.deepEqual(Array.from(await resultImageUrls(id, ["https://provider.example/result.jpg"])), []);
+  assert.deepEqual(Array.from(await resultImageUrls(id, [`photoshoots/generations/${id}/missing.jpg`])), []);
   assert.deepEqual(Array.from(await resultImageUrls(id, [
     `photoshoots/generations/${other}/foreign.jpg`,
     `https://s3.ru1.storage.beget.cloud/private-bucket/photoshoots/${other}/foreign.jpg`,
   ])), []);
+  assert.ok(availabilityChecks.every(key => key.includes(id) && !key.includes(other) && !key.startsWith("https:")));
 });
 
 test("generated list and result detail use the shared signed result mapper", async () => {

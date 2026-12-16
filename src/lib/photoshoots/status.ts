@@ -1,4 +1,5 @@
-﻿import type { SupabaseClient } from "@supabase/supabase-js";
+﻿import { logSafeError } from "@/lib/safe-error-log";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, PhotoshootStatus } from "@/types/database";
 
 import { isExactInternalGenerationResultSet } from "@/lib/ai/generation-count-contract";
@@ -91,7 +92,7 @@ export async function updatePhotoshootGenerationStatus(
     const finalImages = resultImages ?? photoshoot?.result_images ?? [];
 
     if (photoshootError || !photoshoot) {
-      console.error("Could not validate photoshoot generation result count:", photoshootError);
+      logSafeError("generation_result_validation", photoshootError);
       return false;
     }
 
@@ -105,7 +106,7 @@ export async function updatePhotoshootGenerationStatus(
         return false;
       }
     } catch (error) {
-      console.warn("Blocked photoshoot completion with invalid requested_images_count:", error);
+      logSafeError("generation_count_configuration_invalid", error, "warn");
       return false;
     }
   }
@@ -116,7 +117,7 @@ export async function updatePhotoshootGenerationStatus(
       p_result_images: resultImages,
     });
     if (resultError) {
-      console.error("Could not record photoshoot result images:", resultError);
+      logSafeError("generation_result_persistence", resultError);
       return false;
     }
   }
@@ -142,7 +143,7 @@ export async function updatePhotoshootStatus(
       p_safe_error: safeError,
     });
     if (error) {
-      console.warn("Blocked photoshoot finish transition to " + nextStatus + ":", error);
+      logSafeError("photoshoot_finish", error, "warn");
       return false;
     }
     return true;
@@ -154,7 +155,7 @@ export async function updatePhotoshootStatus(
     p_safe_error: safeError,
   });
   if (error) {
-    console.warn("Blocked photoshoot status transition to " + nextStatus + ":", error);
+    logSafeError("photoshoot_transition", error, "warn");
     return false;
   }
   return true;
@@ -168,7 +169,7 @@ export async function confirmMockPhotoshootPayment(
     .rpc("confirm_mock_photoshoot_payment", { p_photoshoot_id: photoshootId })
     .single();
   if (error) {
-    console.error("Could not confirm mock photoshoot payment:", error);
+    logSafeError("mock_payment_confirmation", error);
     return null;
   }
   return data;

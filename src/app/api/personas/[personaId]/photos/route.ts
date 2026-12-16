@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { randomUUID } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -70,7 +71,7 @@ export async function POST(request: Request, { params }: PersonaRouteContext) {
   }));
   const { data, error } = await db.rpc("add_persona_photo", { p_persona_id: personaId, p_storage_path: key });
   if (error) {
-    await s3Client.send(new DeleteObjectCommand({ Bucket: getS3BucketName(), Key: key })).catch((cleanupError) => console.error("Uploaded persona photo cleanup failed", cleanupError));
+    await s3Client.send(new DeleteObjectCommand({ Bucket: getS3BucketName(), Key: key })).catch((cleanupError) => logSafeError("persona_upload_cleanup", cleanupError));
     return jsonError(error, "Could not add photo");
   }
   return NextResponse.json({ photo: photoJson(data[0]) }, { status: 201 });

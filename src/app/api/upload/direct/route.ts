@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     if (error instanceof ImageUploadValidationError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error("Direct upload error:", error);
+    logSafeError("direct_upload", error);
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });
   }
 }

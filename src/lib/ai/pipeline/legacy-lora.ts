@@ -1,5 +1,6 @@
 import Replicate from "replicate";
 import type { WebhookEventType } from "replicate";
+import { logReplicateLookupFailure } from "@/lib/replicate/safe-error-log";
 import {
   LEGACY_LORA_MODEL_ID,
   LEGACY_LORA_NEGATIVE_PROMPT,
@@ -34,7 +35,7 @@ async function getLatestLegacyLoraVersionId(replicate: Replicate): Promise<strin
     const modelInfo = await replicate.models.get(modelOwner, modelName);
     return modelInfo?.latest_version?.id || null;
   } catch (err) {
-    console.error("Could not get latest legacy LoRA model version; falling back to model id:", err);
+    logReplicateLookupFailure("legacy_lora_model_lookup", err);
     return null;
   }
 }

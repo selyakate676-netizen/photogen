@@ -1,4 +1,6 @@
 'use server';
+import { logSafeError } from "@/lib/safe-error-log";
+
 
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
@@ -16,10 +18,10 @@ export async function retryTraining(formData: FormData) {
   }
 
   try {
-    console.log(`[Retry Action] Manually restarting MVP generation for ${photoshootId}`);
+    logSafeError("retry_generation_requested", undefined, "info", "DIAGNOSTIC_EVENT");
     await startQueuedPhotoshootGeneration(photoshootId, user.id);
   } catch (err) {
-    console.error('Error in retry action:', err);
+    logSafeError("retry_generation", err);
   }
 
   revalidatePath('/account/generated');

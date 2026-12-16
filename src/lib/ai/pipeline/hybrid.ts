@@ -1,5 +1,6 @@
 import Replicate from "replicate";
 import type { WebhookEventType } from "replicate";
+import { logReplicateLookupFailure } from "@/lib/replicate/safe-error-log";
 import { LEGACY_LORA_MODEL_ID } from "@/lib/ai/prompts/legacy-lora";
 import {
   NANO_BANANA_MODEL_ID,
@@ -82,7 +83,7 @@ async function getLatestNanoBananaVersionId(replicate: Replicate): Promise<strin
     const modelInfo = await replicate.models.get(modelOwner, modelName);
     return modelInfo?.latest_version?.id || null;
   } catch (err) {
-    console.error("Could not get latest Nano Banana model version:", err);
+    logReplicateLookupFailure("nano_banana_model_lookup", err);
     return null;
   }
 }
@@ -93,7 +94,7 @@ async function getLatestFluxLoraIdentityVersionId(replicate: Replicate): Promise
     const modelInfo = await replicate.models.get(modelOwner, modelName);
     return modelInfo?.latest_version?.id || null;
   } catch (err) {
-    console.error("Could not get latest Flux LoRA identity model version:", err);
+    logReplicateLookupFailure("flux_lora_identity_model_lookup", err);
     return null;
   }
 }

@@ -1,3 +1,5 @@
+import { logSafeError, ownLogValue, type SafeLogOperation } from "@/lib/safe-error-log";
+
 export type GenerationStage =
   | "photoshoot"
   | "claim"
@@ -33,22 +35,15 @@ export function logGenerationEvent(
   photoshootId: string,
   errorCode?: GenerationErrorCode,
 ): void {
-  const entry = {
-    event,
-    stage,
-    photoshoot_id: photoshootId,
-    ...(errorCode ? { error_code: errorCode } : {}),
-  };
-
-  console[level]("[generation]", JSON.stringify(entry));
+  // Preserve the call contract without logging original IDs or arbitrary stages.
+  void stage;
+  void photoshootId;
+  logSafeError(event as SafeLogOperation, undefined, level, errorCode ?? "DIAGNOSTIC_EVENT");
 }
 
 export function getClaimErrorCode(error: unknown): GenerationErrorCode {
-  const message = error instanceof Error
-    ? error.message
-    : typeof error === "object" && error !== null && "message" in error
-      ? String(error.message)
-      : "";
+  const value = ownLogValue(error, "message");
+  const message = typeof value === "string" ? value : "";
 
   return message.includes("INSUFFICIENT_CRYSTALS")
     ? "INSUFFICIENT_CRYSTALS"
@@ -56,7 +51,8 @@ export function getClaimErrorCode(error: unknown): GenerationErrorCode {
 }
 
 export function getProviderErrorCode(error: unknown): GenerationErrorCode {
-  const message = error instanceof Error ? error.message : "";
+  const value = ownLogValue(error, "message");
+  const message = typeof value === "string" ? value : "";
   const normalized = message.toLowerCase();
 
   return normalized.includes("unauthorized")

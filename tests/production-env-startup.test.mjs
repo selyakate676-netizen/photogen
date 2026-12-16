@@ -24,14 +24,17 @@ test("production startup clears PM2 copies and reloads the managed secrets", () 
   assert.match(startup, /--env-file="\$ENV_FILE"/);
   assert.match(startup, /verify-production-env\.mjs/);
   assert.match(startup, /PORT=\$\{PORT:-3001\}/);
-  assert.match(startup, /node_modules\/next\/dist\/bin\/next" start -p "\$PORT"/);
+  assert.match(startup, /node_modules\/next\/dist\/bin\/next" start --hostname 127\.0\.0\.1 -p "\$PORT"/);
   assert.doesNotMatch(startup, /(?:cat|printenv|set -x).*\.env\.local/);
 });
 
 test("deploy starts the guarded production entrypoint", () => {
+  assert.match(workflow, /\/usr\/bin\/env -i HOME=\/home\/photogen PATH=\/usr\/bin:\/bin PM2_HOME=/);
+  assert.match(workflow, /--env-file="\$PRODUCTION_ENV_FILE"/);
+  assert.match(workflow, /CURRENT_LINK\/node_modules\/next\/dist\/bin\/next" start --hostname 127\.0\.0\.1 --port 3001/);
   assert.match(
     workflow,
-    /\$PM2_BIN" start "\$CURRENT_LINK\/scripts\/start-production\.sh" --name photogen --interpreter \/usr\/bin\/bash/,
+    /\$PM2_BIN" start \/usr\/bin\/node --name photogen --interpreter none/,
   );
   assert.match(workflow, /PORT="\$CANDIDATE_PORT" \/usr\/bin\/bash "\$RELEASE_DIR\/scripts\/start-production\.sh"/);
   assert.doesNotMatch(workflow, /PORT="\$CANDIDATE_PORT" "\$RELEASE_DIR\/scripts\/start-production\.sh"/);
@@ -68,7 +71,7 @@ test("deploy checks free space after cleanup and before creating the worktree", 
   const worktree = workflow.indexOf('git worktree add --detach "$RELEASE_DIR"');
 
   assert.ok(cleanup >= 0 && diskCheck > cleanup && worktree > diskCheck);
-  assert.match(workflow, /readonly MIN_FREE_KB=2097152/);
+  assert.match(workflow, /readonly MIN_FREE_KB=3145728/);
   assert.match(workflow, /Insufficient disk space before build/);
 });
 function extractWorkflowShellFunction(name) {
@@ -95,6 +98,11 @@ REPO_DIR="$root/repo"
 CURRENT_LINK="$RELEASES_DIR/current"
 mkdir -p "$RELEASES_DIR/current" "$RELEASES_DIR/stale" "$RELEASES_DIR/partial" "$root/shared"
 git init -q "$REPO_DIR"
+PRESERVE_RECOVERY_RELEASES=1
+cleanup_releases_except "$RELEASES_DIR/current" ""
+test -d "$RELEASES_DIR/stale"
+test -d "$RELEASES_DIR/partial"
+PRESERVE_RECOVERY_RELEASES=0
 cleanup_releases_except "$RELEASES_DIR/current" ""
 test -d "$RELEASES_DIR/current"
 test ! -e "$RELEASES_DIR/stale"

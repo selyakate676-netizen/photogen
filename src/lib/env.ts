@@ -1,4 +1,5 @@
-﻿import type { AiPipelineVersion } from "@/lib/ai/pipeline/types";
+﻿import { logSafeError } from "@/lib/safe-error-log";
+import type { AiPipelineVersion } from "@/lib/ai/pipeline/types";
 import {
   DEFAULT_AI_GENERATION_MODEL,
   resolveAiGenerationModel,
@@ -73,9 +74,7 @@ export function getAiPipelineMode(): AiPipelineVersion {
     return value;
   }
 
-  console.warn(
-    `[env] Unsupported AI_PIPELINE_MODE "${value}". Falling back to ${DEFAULT_AI_PIPELINE_MODE}.`,
-  );
+  logSafeError("ai_pipeline_mode_invalid", undefined, "warn");
 
   return DEFAULT_AI_PIPELINE_MODE;
 }

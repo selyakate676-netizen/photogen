@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { NextResponse } from "next/server";
 import Replicate from "replicate";
 import { getReplicateApiToken } from "@/lib/env";
@@ -47,7 +48,7 @@ export async function GET(
         photoshoot.result_images || [],
         photoshoot.requested_images_count,
       )) {
-        console.error("Completed photoshoot has an invalid generation result count", { photoshootId });
+        logSafeError("generation_result_count_invalid");
         return NextResponse.json({ error: "Internal error" }, { status: 500 });
       }
       return NextResponse.json({ status: "completed", progress: 100, stage: "completed" });
@@ -63,9 +64,7 @@ export async function GET(
       try {
         expectedCount = getRequestedImageCount(photoshoot.requested_images_count);
       } catch {
-        console.error("Generating photoshoot has an invalid requested image count", {
-          photoshootId,
-        });
+        logSafeError("generation_requested_count_invalid");
         await updatePhotoshootStatus(serviceClient, photoshootId, "failed");
         return NextResponse.json({ status: "failed", progress: 0, stage: "failed" });
       }
@@ -149,7 +148,7 @@ export async function GET(
       replicateStatus: training.status,
     });
   } catch (error) {
-    console.error("Status check error:", error);
+    logSafeError("generation_status_check", error);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }
