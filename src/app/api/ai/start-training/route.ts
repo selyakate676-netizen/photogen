@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { NextResponse } from "next/server";
 import { startTrainingForPhotoshoot } from "@/lib/ai/training";
 
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
 
   } catch (error: unknown) {
-    console.error("AI Generation Trigger Error:", error);
+    logSafeError("training_request", error);
     const message = error instanceof Error ? error.message : "Failed to start generation";
     return NextResponse.json({ error: message }, { status: 500 });
   }

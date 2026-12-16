@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { NextResponse } from "next/server";
 import {
   authenticatedDb, ownsPersonaPhoto,
@@ -25,7 +26,7 @@ export async function DELETE(_request: Request, { params }: PersonaPhotoRouteCon
     storageRetained = await isPersonaPhotoReferencedBySnapshot(db, data);
     storageCleaned = storageRetained ? false : await deletePrivateObjects([data]);
   } catch (cleanupError) {
-    console.error("Persona photo storage retention check failed", cleanupError);
+    logSafeError("persona_retention_check", cleanupError);
   }
 
   const { data: persona, error: personaError } = await db

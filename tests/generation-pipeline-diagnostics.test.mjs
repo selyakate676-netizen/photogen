@@ -40,8 +40,8 @@ test("generation diagnostics expose actionable safe error codes", () => {
 });
 
 test("structured generation log schema cannot accept sensitive context", () => {
-  assert.match(logger, /event,\s*stage,\s*photoshoot_id: photoshootId/);
-  assert.match(logger, /error_code: errorCode/);
+  assert.match(logger, /logSafeError\(event as SafeLogOperation, undefined, level, errorCode/);
+  assert.doesNotMatch(logger, /photoshoot_id:|JSON\.stringify|console\[/);
   const serializer = logger.slice(logger.indexOf("export function logGenerationEvent"), logger.indexOf("export function getClaimErrorCode"));
   assert.doesNotMatch(serializer, /prompt|payload|sourceUrl|signedUrl|token|secret|personal/i);
   assert.doesNotMatch(logger, /\.\.\.context|metadata|details|cause/);

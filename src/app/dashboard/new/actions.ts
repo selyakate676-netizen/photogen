@@ -1,4 +1,6 @@
 'use server';
+import { logSafeError } from "@/lib/safe-error-log";
+
 
 import { revalidatePath } from 'next/cache';
 import { getPhotoPack } from '@/lib/photoPacks';
@@ -73,7 +75,7 @@ export async function createPhotoshoot({ personaId, styleId, attribution }: Crea
   }).single();
 
   if (error) {
-    console.error('Database error:', error);
+    logSafeError("photoshoot_create", error);
     if (error.code === 'P0002' || error.message.includes('PERSONA_NOT_FOUND')) {
       return { error: 'Persona не найдена. Выберите её заново', status: 404 };
     }

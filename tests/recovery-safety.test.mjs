@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ts = require(process.env.RECOVERY_TYPESCRIPT || 'typescript');
 function load(file, deps) {
+  deps = { '@/lib/safe-error-log': file === 'src/lib/safe-error-log.ts' ? undefined : load('src/lib/safe-error-log.ts', {}), ...deps };
   const code = ts.transpileModule(fs.readFileSync(new URL('../'+file, import.meta.url),'utf8'),
     {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const exports={};

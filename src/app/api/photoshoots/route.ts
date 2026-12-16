@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { NextResponse } from "next/server";
 import { authenticatedDb } from "@/lib/personas/api";
 import { PHOTOSHOOT_HISTORY_SELECT, photoshootHistoryJson } from "@/lib/photoshoots/api";
@@ -13,7 +14,7 @@ export async function GET() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("Photoshoot history list failed:", error);
+    logSafeError("photoshoot_history", error);
     return NextResponse.json({ error: "Could not load photoshoots" }, { status: 500 });
   }
 

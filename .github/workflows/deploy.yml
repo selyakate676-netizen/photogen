@@ -56,11 +56,59 @@ jobs:
             cutover_started=0
             previous_release=""
 
+            prepare_photogen_logs() {
+              log_dir="$SHARED_DIR/logs"
+              log_uid=$(id -u) || return 1
+              [ -d "$SHARED_DIR" ] && [ ! -L "$SHARED_DIR" ] || return 1
+              [ ! -L "$log_dir" ] || return 1
+              if [ -e "$log_dir" ]; then
+                [ -d "$log_dir" ] && [ -O "$log_dir" ] || return 1
+              else
+                mkdir -p -m 0700 "$log_dir" 2>/dev/null || return 1
+              fi
+              chmod 0700 "$log_dir" 2>/dev/null || return 1
+              log_mode=$(stat -c '%u:%a' "$log_dir" 2>/dev/null) || return 1
+              [ "$log_mode" = "$log_uid:700" ] || return 1
+              for log_file in "$log_dir/stdout.log" "$log_dir/stderr.log"; do
+                [ ! -L "$log_file" ] || return 1
+                if [ -e "$log_file" ]; then
+                  [ -f "$log_file" ] && [ -O "$log_file" ] || return 1
+                else
+                  # Exclusive creation; never truncate or follow a pre-existing path.
+                  (umask 077; set -o noclobber; : > "$log_file") 2>/dev/null || return 1
+                fi
+                chmod 0600 "$log_file" 2>/dev/null || return 1
+                (umask 077; touch -c "$log_file") 2>/dev/null || return 1
+                [ -f "$log_file" ] && [ ! -L "$log_file" ] && [ -O "$log_file" ] || return 1
+                log_mode=$(stat -c '%u:%a' "$log_file" 2>/dev/null) || return 1
+                [ "$log_mode" = "$log_uid:600" ] || return 1
+              done
+              return 0
+            }
+
             start_current_loopback() {
+              # Root-managed allowlist: never enable raw logs for an unreviewed rollback.
+              # Leave absent/empty until ALL production log sinks have been approved.
+              log_out=/dev/null
+              log_err=/dev/null
+              approval=/etc/photogen/logging-approved-shas
+              target_sha=$(git -C "$CURRENT_LINK" rev-parse HEAD) || return 1
+              if [ -f "$approval" ] && [ ! -L "$approval" ] && \
+                [ -d /etc/photogen ] && [ ! -L /etc/photogen ] && \
+                [ "$(stat -c '%u:%a' /etc/photogen)" = '0:755' ] && \
+                [ "$(stat -c '%u:%a' "$approval")" = '0:644' ] && \
+                grep -Fxq -- "$target_sha" "$approval"; then
+                if prepare_photogen_logs; then
+                  log_out="$log_dir/stdout.log"
+                  log_err="$log_dir/stderr.log"
+                else
+                  printf '%s\n' 'PHOTOGEN_LOG_PREPARATION_FAILED_USING_DEV_NULL' >&2
+                fi
+              fi
               /usr/bin/env -i HOME=/home/photogen PATH=/usr/bin:/bin PM2_HOME="$PM2_HOME" RECOVERY_GENERATION_MODE= \
                 "$PM2_BIN" start /usr/bin/node --name photogen --interpreter none \
                 --max-restarts 3 --restart-delay 5000 \
-                --cwd "$CURRENT_LINK" --output /dev/null --error /dev/null -- \
+                --cwd "$CURRENT_LINK" --output "$log_out" --error "$log_err" -- \
                 --env-file="$PRODUCTION_ENV_FILE" \
                 "$CURRENT_LINK/node_modules/next/dist/bin/next" start --hostname 127.0.0.1 --port 3001
             }

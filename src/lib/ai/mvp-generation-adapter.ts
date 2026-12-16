@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { requireAvailableReferences } from '@/lib/storage-availability';
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -1672,7 +1673,7 @@ export async function startMvpGenerationForPhotoshoot(
           .eq('user_id', ownerId).eq('status', 'generating').select('id').abortSignal(signal);
         if (error || data?.length !== 1) throw new Error('RECOVERY_PREDICTION_PERSISTENCE');
       },
-      diagnosticId: id => console.info('[recovery-prediction]', photoshoot.id, id),
+      diagnosticId: () => logSafeError("recovery_prediction_created", undefined, "info", "DIAGNOSTIC_EVENT"),
       saveResult: async (output, index, signal) => {
         const urls = normalizeReplicateOutputUrls(output);
         if (urls.length !== 1) throw new Error('RECOVERY_INVALID_OUTPUT');

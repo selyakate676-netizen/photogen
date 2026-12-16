@@ -1,3 +1,4 @@
+import { logSafeError } from "@/lib/safe-error-log";
 import { NextResponse } from "next/server";
 
 import { startQueuedPhotoshootGeneration } from "@/lib/photoshoots/orchestration";
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
       resultImages: result.resultImages,
     });
   } catch (error) {
-    console.error("[mvp-generate]", error);
+    logSafeError("mvp_generation_request", error);
     return NextResponse.json(
       { error: SAFE_GENERATION_ERROR },
       { status: 409 },

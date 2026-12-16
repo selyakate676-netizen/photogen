@@ -7,7 +7,7 @@ const ts=createRequire(import.meta.url)(process.env.RECOVERY_TYPESCRIPT || 'type
 function load(file,env={},deps={}) {
  const exports={};
  const code=ts.transpileModule(fs.readFileSync(new URL('../'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports,process:{env},require:n=>{if(!(n in deps))throw Error('Unexpected import '+n);return deps[n];},
+ vm.runInNewContext(code,{exports,process:{env},require:n=>{if(n==='@/lib/safe-error-log')return load('src/lib/safe-error-log.ts');if(!(n in deps))throw Error('Unexpected import '+n);return deps[n];},
   Buffer,Response,Request,URL,AbortSignal,setTimeout,clearTimeout,fetch:()=>{throw Error('Unmocked network');},console});
  return exports;
 }

@@ -1,0 +1,10 @@
+/srv/photogen/shared/logs/stdout.log /srv/photogen/shared/logs/stderr.log {
+    size 10M
+    rotate 7
+    compress
+    nodelaycompress
+    missingok
+    notifempty
+    su photogen photogen
+    copytruncate
+}
